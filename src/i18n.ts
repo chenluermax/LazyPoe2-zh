@@ -40,7 +40,7 @@ const FR: Record<string, string> = {
   "Screen read": "Lecture d'écran",
   "Go to hideout": "Aller au hideout",
   "Hover an item in game and press it: its modifiers' tiers, what each currency can still add (click one in the bar), your tier rules in colour.": "Survolez un objet en jeu et appuyez : tiers de ses modificateurs, ce que chaque monnaie peut encore ajouter (cliquez-en une dans la barre), vos règles de tiers en couleur.",
-  "The item's price on the trade site, with its search editable in the overlay.": "Le prix de l'objet sur le site de trade, avec sa recherche modifiable dans l'overlay.",
+  "The item's price on the trade site: tick what to search, then click Search prices.": "Le prix de l'objet sur le site de trade : cochez ce qu'il faut chercher, puis cliquez sur Chercher les prix.",
   "Opens the item's search on the trade site, in your browser.": "Ouvre la recherche de l'objet sur le site de trade, dans votre navigateur.",
   "A waystone or tablet copied with the mod check: mark its modifiers brick, dangerous or wanted for your build.": "Une pierre de passage ou une tablette copiée avec la vérif. des mods : marquez ses modificateurs bloquants, dangereux ou voulus pour votre build.",
   "On the Runeshape tome, each rune's price. At the Well of Souls, the tier of each option. Experimental: it reads the screen (Windows OCR) and may miss or misread a line.": "Sur le Runeshape tome, le prix de chaque rune. Au Well of Souls, le tier de chaque option. Expérimental : lit l'écran (OCR de Windows) et peut rater ou mal lire une ligne.",
@@ -61,8 +61,8 @@ const FR: Record<string, string> = {
   "In the mod check, click the Reforging icon in the currency bar: only the materials your item can use show.": "Dans la vérif. des mods, cliquez l'icône Reforgeage de la barre des monnaies : seuls les matériaux utilisables sur votre objet s'affichent.",
   "Pick Forgemark, Greater, Perfect, Upgrading or Bloodmark: the modifiers you can mark are struck through, and the lists show what reforging can turn them into.": "Choisissez Forgemark, Greater, Perfect, Amélioration ou Bloodmark : les modificateurs que vous pouvez marquer sont barrés, et les listes montrent ce que le reforgeage peut en faire.",
   "Hover an item and press {key}: its modifiers show as rows, the best ones already ticked.": "Survolez un objet et appuyez sur {key} : ses modificateurs s'affichent en lignes, les meilleurs déjà cochés.",
-  "Untick a row, move a slider or type a value, then search: the cheapest offers show in the overlay.": "Décochez une ligne, bougez un curseur ou tapez une valeur, puis cherchez : les offres les moins chères s'affichent dans l'overlay.",
-  "Currency, runes, essences, fragments…: their poe.ninja price with the last 7 days, and the exchange's sellers.": "Monnaies, runes, essences, fragments… : leur prix poe.ninja avec les 7 derniers jours, et les vendeurs de l'échange.",
+  "Untick a row, move a slider or type a value, then click Search prices: the cheapest offers show in the overlay.": "Décochez une ligne, bougez un curseur ou tapez une valeur, puis cliquez sur Chercher les prix : les offres les moins chères s'affichent dans l'overlay.",
+  "Currency, runes, essences, fragments…: their poe.ninja price with the last 7 days; click Search prices to load the exchange's sellers.": "Monnaies, runes, essences, fragments… : leur prix poe.ninja avec les 7 derniers jours ; cliquez sur Chercher les prix pour charger les vendeurs de l'échange.",
   "Hover an item and press {key}: the same search opens on the official trade site, in your browser.": "Survolez un objet et appuyez sur {key} : la même recherche s'ouvre sur le site de trade officiel, dans votre navigateur.",
   "Hover a waystone or a tablet and press {key}: it opens on its map check.": "Survolez une pierre de passage ou une tablette et appuyez sur {key} : elle s'ouvre sur sa vérif. de carte.",
   "Click a modifier to mark it ⛔ brick (your build can't run it), ⚠ dangerous or ★ wanted: the banner then tells you at a glance if the map is safe.": "Cliquez sur un modificateur pour le marquer ⛔ bloquant (votre build ne peut pas le faire), ⚠ dangereux ou ★ voulu : le bandeau dit alors d'un coup d'œil si la carte est sûre.",
@@ -758,8 +758,8 @@ const FR: Record<string, string> = {
   "Tip: use keys that no other overlay or tool already uses (Exiled Exchange, Path of Building…). Two programs listening to the same key can get in each other's way.":
     "Conseil : utilisez des touches qu'aucun autre overlay ou outil n'utilise déjà (Exiled Exchange, Path of Building…). Deux programmes qui écoutent la même touche peuvent se gêner.",
   "Language and window": "Langue et fenêtre",
-  "Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search; then open it on the trade site. Alt + T opens the search straight in your browser. Both search in the league chosen at the top of the options.":
-    "Price check : appuyez sur Alt + F sur un objet en jeu (ou cliquez sur la loupe en haut de l'overlay) et cochez, dans l'overlay, ce qu'il faut chercher ; puis ouvrez la recherche sur le site d'échange. Alt + T ouvre directement la recherche dans votre navigateur. Les deux cherchent dans la ligue choisie en haut des options.",
+  "Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search. Then click Search prices to load the prices in the overlay, or Trade site to open the search in your browser. Alt + T opens the search straight in your browser. The league chosen at the top of the options is used in every case.":
+    "Price check : appuyez sur Alt + F sur un objet en jeu (ou cliquez sur la loupe en haut de l'overlay) et cochez, dans l'overlay, ce qu'il faut chercher. Cliquez ensuite sur Chercher les prix pour charger les prix dans l'overlay, ou sur Site d'échange pour ouvrir la recherche dans votre navigateur. Alt + T ouvre directement la recherche dans votre navigateur. La ligue choisie en haut des options est utilisée dans tous les cas.",
   "Items searched": "Objets cherchés",
   "Any item of the same kind (any body armour, any ring…): more results, a better idea of the price":
     "Tout objet du même type (toute armure, tout anneau…) : plus de résultats, une meilleure idée du prix",
@@ -789,8 +789,8 @@ const FR: Record<string, string> = {
   "Move to the bottom": "Tout en bas",
   "Collapse all the others": "Replier toutes les autres",
   "Expand all": "Tout déplier",
-  "Copies the hovered item and shows the price check in the overlay: tick what to search, then open it on the trade site.":
-    "Copie l'objet survolé et affiche le price check dans l'overlay : cochez ce qu'il faut chercher, puis ouvrez-le sur le site d'échange.",
+  "Copies the hovered item and shows the price check in the overlay: tick what to search, then click Search prices.":
+    "Copie l'objet survolé et affiche le price check dans l'overlay : cochez ce qu'il faut chercher, puis cliquez sur Chercher les prix.",
   "Copies the hovered item and opens its search straight on the official trade site, in your browser, with the price check's usual ticks.":
     "Copie l'objet survolé et ouvre directement sa recherche sur le site d'échange officiel, dans votre navigateur, avec les coches habituelles du price check.",
   "Unpin (close automatically again)": "Désépingler (se refermer à nouveau tout seul)",

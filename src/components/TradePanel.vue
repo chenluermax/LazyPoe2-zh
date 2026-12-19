@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Price check in the overlay: the item as rows to tick (defences or DPS, totals, implicits,
-// prefixes, suffixes), each with its lowest value, pre-ticked by tier; then one click opens the
-// search on the official trade site. LazyPoe2 sends no request to the trade site itself.
+// prefixes, suffixes), each with its lowest value, pre-ticked by tier. Search prices queries the
+// official trade site (cheapest first); Trade site opens the same search in the browser. Nothing
+// is sent until the user clicks Search prices.
 import { latestSearch } from "../item/latest-search";
 import { listingItem, type ListingItem } from "../item/listing-item";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
@@ -313,10 +314,13 @@ async function searchPrices() {
   );
   nextTick(() => emit("layout"));
 }
-// Each new item: its prices searched once, right away (two requests).
+// A new item: clear the previous item's prices and ignore any reply still on the way.
+// The search starts only when the user clicks Search prices.
 watch(found, () => {
+  runSearch.cancel();
   results.value = null;
-  searchPrices();
+  priceError.value = "";
+  loading.value = false;
 }, { immediate: true });
 
 /** The search on the trade site (to see the item, or use its Travel to Hideout button). */

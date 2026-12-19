@@ -26,3 +26,18 @@ it("ignores obsolete errors while a newer search is pending", async () => {
   resolve("new listing"); await second;
   expect(result).toBe("new listing"); expect(loading).toBe(false);
 });
+it("ignores a cancelled search's reply", async () => {
+  const run = latestSearch();
+  let resolve!: (v: string) => void;
+  let loading = false, result = "", error: unknown;
+  const state = { loading: (v: boolean) => { loading = v; }, error: (v: unknown) => { error = v; } };
+  const pending = run(() => new Promise<string>(yes => { resolve = yes; }), async v => { result = v; }, state);
+  expect(loading).toBe(true);
+  run.cancel();
+  loading = false;
+  resolve("late listing");
+  await pending;
+  expect(result).toBe("");
+  expect(error).toBe("");
+  expect(loading).toBe(false);
+});

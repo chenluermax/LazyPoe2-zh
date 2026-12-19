@@ -48,8 +48,8 @@ const sections = computed<Section[]>(() => {
       key: k?.tradeSearch,
       steps: [
         "Hover an item and press {key}: its modifiers show as rows, the best ones already ticked.",
-        "Untick a row, move a slider or type a value, then search: the cheapest offers show in the overlay.",
-        "Currency, runes, essences, fragments…: their poe.ninja price with the last 7 days, and the exchange's sellers.",
+        "Untick a row, move a slider or type a value, then click Search prices: the cheapest offers show in the overlay.",
+        "Currency, runes, essences, fragments…: their poe.ninja price with the last 7 days; click Search prices to load the exchange's sellers.",
       ].map((step) => t(step, { key: keyLabel(k?.tradeSearch) })),
     },
     {

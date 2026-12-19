@@ -1,8 +1,8 @@
 //! Price check results from the official trade site's public API (search, then fetch the
 //! cheapest listings). Called from here and not from the webview, which the trade site doesn't
-//! allow (no CORS). Only on the user's request (opening the price check, or its Search button),
-//! two requests a check. There is no client-side rate limiter: each request is sent straight away
-//! and the trade site's own HTTP 429 answer is reported with its Retry-After delay.
+//! allow (no CORS). Only on the user's request (clicking Search prices), never when the overlay
+//! opens. There is no client-side rate limiter: each request is sent straight away and the trade
+//! site's own HTTP 429 answer is reported with its Retry-After delay.
 //!
 //! With the user's trade-site login (opt-in, trade_session.rs), listings come with their
 //! "Travel to Hideout" ticket, and one click sends it, as the trade site's button does.

@@ -2,6 +2,7 @@
 // Currency, essences, fragments, soul cores, runes…: items traded by name.
 // Alt + V: poe.ninja's price (one, the stack), its last 7 days and its volume.
 // Alt + F (sellers): also the trade site's exchange offers, cheapest first, as the price check.
+// The exchange is queried only when the user clicks Search prices.
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -11,6 +12,7 @@ import { age, currencyIcon, currencyName, errorText } from "../item/listing";
 import { formatPrice, ninjaUrl, priceLabel, prices, valueLabel } from "../prices";
 import { modData } from "../mod-data";
 import type { TradeOptions } from "../item/trade";
+import { latestSearch } from "../item/latest-search";
 import { t } from "../i18n";
 
 const props = defineProps<{
@@ -68,25 +70,24 @@ const isOwn = (account: string) => {
   return own.value.includes("#") ? a === own.value : a.replace(/#\d+$/, "") === own.value;
 };
 
+const runSearch = latestSearch();
 async function loadSellers() {
   const id = modData.exchange?.[props.name];
   if (!id || loading.value) return;
-  loading.value = true;
-  error.value = "";
-  try {
-    const answer = await invoke<{ total?: number; result?: Record<string, unknown> }>("trade_exchange", {
-      league: props.league,
-      query: exchangeQuery(id, props.options?.saleType),
-    });
-    total.value = answer.total ?? 0;
-    const wanted = props.options?.listings === 20 ? 20 : 10;
-    offers.value = exchangeOffers(answer).filter((o) => !isOwn(o.account)).slice(0, wanted);
-  } catch (e) {
-    error.value = errorText(e);
-  } finally {
-    loading.value = false;
-    layout();
-  }
+  await runSearch(
+    () =>
+      invoke<{ total?: number; result?: Record<string, unknown> }>("trade_exchange", {
+        league: props.league,
+        query: exchangeQuery(id, props.options?.saleType),
+      }),
+    async (answer) => {
+      total.value = answer.total ?? 0;
+      const wanted = props.options?.listings === 20 ? 20 : 10;
+      offers.value = exchangeOffers(answer).filter((o) => !isOwn(o.account)).slice(0, wanted);
+    },
+    { loading: (value) => { loading.value = value; }, error: (e) => { error.value = e ? errorText(e) : ""; } },
+  );
+  layout();
 }
 
 /** Travel to the seller's hideout, as the trade site's button (one click, one request). */
@@ -110,12 +111,18 @@ async function travel(o: Offer) {
   }
 }
 
-// Sellers asked for: searched once per item (one request).
+// A new item: clear the previous offers and ignore any reply still on the way. Sellers are
+// fetched only when the user clicks Search prices.
 watch(
   () => [props.sellers, props.name] as const,
-  ([sellers], old) => {
-    if (old && old[1] !== props.name) offers.value = null;
-    if (sellers && !offers.value) loadSellers();
+  (_current, old) => {
+    if (old && old[1] !== props.name) {
+      runSearch.cancel();
+      offers.value = null;
+      total.value = 0;
+      error.value = "";
+      loading.value = false;
+    }
     layout();
   },
   { immediate: true },
@@ -191,7 +198,7 @@ watch([one, stack, sparkline], layout);
     </section>
 
     <div class="actions">
-      <button v-if="sellers && offers && !loading" @click="loadSellers">{{ t("Search again") }}</button>
+      <button v-if="sellers && exchange && !loading" @click="loadSellers">{{ t(offers ? "Search again" : "Search prices") }}</button>
       <button v-if="exchange" @click="openUrl(exchange)">{{ t("Exchange on the trade site") }} ↗</button>
     </div>
   </section>

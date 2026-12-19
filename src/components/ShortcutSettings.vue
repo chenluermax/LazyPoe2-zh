@@ -47,7 +47,7 @@ const ROWS: ShortcutRow[] = [
   {
     id: "tradeSearch",
     name: "Price check",
-    help: "Copies the hovered item and shows the price check in the overlay: tick what to search, then open it on the trade site.",
+    help: "Copies the hovered item and shows the price check in the overlay: tick what to search, then click Search prices.",
     hold: false,
     optional: true,
   },

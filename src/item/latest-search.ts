@@ -1,7 +1,7 @@
 /** Owns the loading/error lifecycle; late replies cannot overwrite a newer item. */
 export function latestSearch() {
   let generation = 0;
-  return async function run<T>(request: () => Promise<T>, accept: (value: T) => Promise<void>, state: { loading: (value: boolean) => void; error: (error: unknown) => void }) {
+  async function run<T>(request: () => Promise<T>, accept: (value: T) => Promise<void>, state: { loading: (value: boolean) => void; error: (error: unknown) => void }) {
     const mine = ++generation;
     state.loading(true);
     state.error("");
@@ -13,5 +13,10 @@ export function latestSearch() {
     } finally {
       if (mine === generation) state.loading(false);
     }
-  };
+  }
+  /** Makes any pending reply stale, e.g. when another item replaces the current one. */
+  function cancel() {
+    generation += 1;
+  }
+  return Object.assign(run, { cancel });
 }

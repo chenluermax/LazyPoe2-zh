@@ -1,6 +1,6 @@
 // Price check: the item as rows you can tick (its modifiers, the totals the trade site adds up,
 // its defences or weapon DPS), pre-ticked by tier, and the official trade site search they make.
-// Only a link: the browser runs the search, so LazyPoe2 sends no request to the trade site itself.
+// The overlay sends this search through the app's backend only when the user clicks Search prices.
 
 import { statKey } from "./french";
 import { chineseBase, chineseNameToEnglish, englishStatKeys } from "./chinese";

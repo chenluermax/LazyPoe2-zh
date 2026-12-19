@@ -59,7 +59,7 @@ onUnmounted(() => unlisten?.());
   <section v-if="settings" class="trade-settings">
     <h2>{{ t("Price check") }}</h2>
     <p class="help">
-      {{ t("Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search; then open it on the trade site. Alt + T opens the search straight in your browser. Both search in the league chosen at the top of the options.") }}
+      {{ t("Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search. Then click Search prices to load the prices in the overlay, or Trade site to open the search in your browser. Alt + T opens the search straight in your browser. The league chosen at the top of the options is used in every case.") }}
     </p>
 
     <p class="name">{{ t("Items searched") }}</p>
