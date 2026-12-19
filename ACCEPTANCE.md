@@ -1,6 +1,6 @@
 # LazyPoe2 繁体中文适配验收文档（国际服专用）
 
-基线版本：`0.3.26`（上游 `andyanthoine/LazyPoe2`，适配仓库 `chenluermax/LazyPoe2-zh`）
+基线版本：`0.3.26`（上游 `andyanthoine/LazyPoe2`，适配仓库 `chenluermax/LazyPoe2-zh`，已作为上游的 GitHub fork 维护）
 
 本次目标：在 **国际服客户端 + 繁体中文（正體中文）游戏语言** 下，能够读取繁体中文物品文本、查国际服物价、使用繁体中文界面与 OCR 屏幕读取；交易站、交易所和 poe.ninja 均只连接国际服。
 
@@ -64,6 +64,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets
 本次代码改动覆盖的自动化检查点：
 
 - 解析：稀有/魔法/传奇/通货/可堆叠通货/换界石、品质、需求、堆叠数、物品等级、已污染/已汙染、未鉴定（含全角括号）、已破裂/已亵渎/已工艺/附魔、符文、赋予技能、武器 DPS 区间「到/至」、防御值。
+- 剪贴板入口：识别 English `Item Class:`、Français `Classe d…`、繁體中文 `物品種類:`/`物品種類：`（含 BOM、零宽空格、前导空白与简体备用 `物品类别`），避免繁中物品被误判为「不是物品」。
 - 词缀反查：位置占位、`無法變動的值` 后缀、`reduced/less` 反向映射、按基底可生成词缀池解析阶级（如 `Utility Wraps` 的 `Minstrel's / Unreal / Cherub's`）。
 - 交易：中文基底/类别/传奇名/词缀 -> 英文规范名/官方 stat ID；同译多 ID OR 查询；未映射中文名称拦截；查询 URL 仅国际服且不含中文。
 - 市场：中文通货名 -> `data.exchange` ID -> 国际服 exchange URL；poe.ninja 国际服价格。
@@ -110,6 +111,19 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets
 - [ ] GitHub Actions `CI` 工作流在 Windows 上通过：前端测试/构建、`cargo test`、`cargo clippy`。
 - [ ] GitHub Actions Windows 构建工作流成功产出构建产物（见 `.github/workflows/build-windows.yml`）。
 - [ ] 如需启用应用内自动更新：本仓库 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey` 需替换为你自己生成的 Tauri 签名公钥，并在 Actions/发布环境中配置对应私钥 `TAURI_SIGNING_PRIVATE_KEY`；不要沿用上游签名公钥。
+
+### 4.5 出错时导出日志
+
+应用内置两条排障通道，均在 `选项 → 关于/About`：
+
+1. **普通日志**：点击「打开日志 / Open the log」，查看 `lazypoe2.log` 或直接点「复制诊断信息 / Copy diagnostic info」。普通日志不保存任意剪贴板原文，只记录剪贴板长度、行数和错误原因。
+2. **问题记录**：在「记录一个问题 / Record a problem」区域点击「开始记录 / Start recording」，回到游戏复现问题，再回来点「停止记录 / Stop the recording」，然后点「复制报告 / Copy the report」或「打开报告 / Open the report」。记录显式开启时才会保存：
+   - 被拒绝的剪贴板原文（最多 8000 字符，位于 `[copy] rejected clipboard text`）；
+   - 成功读取的道具文本（`[copy] item text received`）；
+   - OCR 读到的各行文本（`[ocr] screen read` / `[ocr] read again`）；
+   - 快捷键、游戏窗口、交易查询与浮层显示情况。
+
+若仍出现 `The game copied something that isn't an item's text (475 characters)`，请先开启「开始记录」后复现一次，把报告里的 `[copy] rejected clipboard text` 段落（或把游戏内 `Ctrl+C` 的原文）贴出来即可定位新的格式差异。分享前可先阅读报告内容。
 
 ## 5. 数据来源与许可
 

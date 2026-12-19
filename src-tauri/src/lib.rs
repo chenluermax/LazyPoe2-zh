@@ -152,6 +152,16 @@ struct ScreenReadEvent {
     auto: bool,
 }
 
+/// Adds the lines read by OCR to the explicit problem report (never to the normal log).
+fn debug_ocr_lines(label: &str, lines: &[ocr::Line]) {
+    if !debug::on() {
+        return;
+    }
+    let text = lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n");
+    let text: String = text.chars().take(12_000).collect();
+    debug::line(format!("{label}: {} lines:\n{text}", lines.len()));
+}
+
 /// The list under the price labels changed (a new stash page; Options → Experimental, "read
 /// again"): only that part of the screen read again, without the key. Only while the game is in
 /// front; nothing is sent to the game. The labels sit right of it, so they aren't read.
@@ -178,7 +188,16 @@ fn screen_reread(app: AppHandle, area: labels::Area) {
         let read = ocr::capture(rect).and_then(|image| ocr::read_both(&image, &language, scale, (left, top)));
         READING.store(false, std::sync::atomic::Ordering::SeqCst);
         let window = overlay::current_label(&app);
-        let lines = read.unwrap_or_default();
+        let lines = match read {
+            Ok(lines) => {
+                debug_ocr_lines("[ocr] read again", &lines);
+                lines
+            }
+            Err(error) => {
+                debug::line(format!("[ocr] read again failed: {error}"));
+                Vec::new()
+            }
+        };
         debug::line(format!("[ocr] read again: {} lines in {} ms", lines.len(), start.elapsed().as_millis()));
         let _ = app.emit("screen-read", ScreenReadEvent { lines, error: None, window, auto: true });
     });
@@ -226,6 +245,7 @@ fn screen_read(app: &AppHandle) {
         let event = match read {
             Ok(lines) => {
                 // The count only: the text read stays out of the log.
+                debug_ocr_lines("[ocr] screen read", &lines);
                 log::line(format!("Screen read: {} lines read in {} ms.", lines.len(), start.elapsed().as_millis()));
                 ScreenReadEvent { lines, error: None, window, auto }
             }

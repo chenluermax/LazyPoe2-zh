@@ -26,6 +26,29 @@ const COPY_TIMEOUT: Duration = Duration::from_millis(1000);
 const SEQUENCE_POLL: Duration = Duration::from_millis(10);
 /// Once the number moved, how long it must hold still (the game done writing) before the one read.
 const SETTLE: Duration = Duration::from_millis(60);
+/// Longest rejected clipboard text kept in the explicit problem report.
+const MAX_DEBUG_CLIPBOARD_CHARS: usize = 8000;
+
+fn has_item_header(line: &str, label: &str) -> bool {
+    line.strip_prefix(label).is_some_and(|rest| {
+        let rest = rest.trim_start();
+        rest.starts_with(':') || rest.starts_with('：')
+    })
+}
+
+/// True when the clipboard text begins with an item class header in a supported game language.
+fn looks_like_item_text(text: &str) -> bool {
+    let first = text
+        .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '\u{feff}' | '\u{200b}'))
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim();
+    has_item_header(first, "Item Class")
+        || first.starts_with("Classe d")
+        || has_item_header(first, "物品種類")
+        || has_item_header(first, "物品类别")
+}
 
 /// Sends Ctrl+C to the game and returns the copied item text (one clipboard read).
 pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
@@ -62,12 +85,25 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
 
     // The one read of this key press.
     let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|e| format!("The clipboard couldn't be read ({e})"))?;
-    if text.starts_with("Item Class:") || text.starts_with("Classe d") {
+    if looks_like_item_text(&text) {
         crate::log::line(format!("Mod check: copied in {} ms ({} lines).", started.elapsed().as_millis(), text.lines().count()));
         Ok(text)
     } else {
-        // Only its size in the log: it may be anything the user had copied.
-        Err(format!("The game copied something that isn't an item's text ({} characters)", text.chars().count()))
+        // The normal log only keeps its size (the clipboard may hold anything); the explicit
+        // "Record a problem" report keeps the text so a copy format mismatch can be diagnosed.
+        let characters = text.chars().count();
+        let lines = text.lines().count();
+        crate::log::line(format!(
+            "Mod check: clipboard text is not a recognised item ({characters} characters, {lines} lines). Start \"Record a problem\" in Options > About, retry, then copy the report to see its text."
+        ));
+        if crate::debug::on() {
+            let preview: String = text.chars().take(MAX_DEBUG_CLIPBOARD_CHARS).collect();
+            crate::debug::line(format!(
+                "[copy] rejected clipboard text ({characters} characters, {lines} lines{}):\n{preview}",
+                if characters > MAX_DEBUG_CLIPBOARD_CHARS { ", truncated" } else { "" }
+            ));
+        }
+        Err(format!("The game copied something that isn't an item's text ({characters} characters)"))
     }
 }
 
@@ -139,5 +175,28 @@ pub(crate) fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
                 dwExtraInfo: 0,
             },
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::looks_like_item_text;
+
+    #[test]
+    fn recognises_item_copies_in_supported_languages() {
+        assert!(looks_like_item_text("Item Class: Gloves\nRarity: Rare"));
+        assert!(looks_like_item_text("Classe d'objet: Gants\nRareté: Rare"));
+        assert!(looks_like_item_text("物品種類: 手套\n稀有度: 稀有"));
+        assert!(looks_like_item_text("物品種類：手套\n稀有度：稀有"));
+        assert!(looks_like_item_text("\u{feff}\u{200b}\n  物品種類 : 手套\n稀有度: 稀有"));
+        assert!(looks_like_item_text("物品类别：手套\n稀有度：稀有"));
+    }
+
+    #[test]
+    fn rejects_text_without_an_item_header() {
+        assert!(!looks_like_item_text(""));
+        assert!(!looks_like_item_text("hello world"));
+        assert!(!looks_like_item_text("物品種類手套\n稀有度: 稀有"));
+        assert!(!looks_like_item_text(&"長".repeat(475)));
     }
 }

@@ -175,6 +175,27 @@ describe("Traditional Chinese item parsing", () => {
     expect(magic.baseType).toBe("Utility Wraps");
   });
 
+  it("tolerates clipboard BOM, zero-width spaces and full-width colons", () => {
+    const item = resolveChinese(
+      parseItem(
+        [
+          "\uFEFF\u200B  物品種類：手套",
+          "稀有度：稀有",
+          "猛毒之握",
+          "實用裹手",
+          "--------",
+          "物品等級：71",
+        ].join("\r\n"),
+      )!,
+      data,
+    );
+    expect(item.itemClassLabel).toBe("手套");
+    expect(item.itemClass).toBe("Gloves");
+    expect(item.baseLabel).toBe("實用裹手");
+    expect(item.baseType).toBe("Utility Wraps");
+    expect(item.itemLevel).toBe(71);
+  });
+
   it("reads Chinese waystone lines and resolves the base", () => {
     const item = resolveChinese(parseItem(toChinese(rareWaystone, { "Grim Haven": "陰森避風港" }))!, data);
     expect(item.baseLabel).toBe("換界石（階級 15）");

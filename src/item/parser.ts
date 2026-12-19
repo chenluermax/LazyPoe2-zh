@@ -201,7 +201,7 @@ function chineseModHeader(line: string): RegExpExecArray | null {
 }
 
 export function parseItem(text: string): ParsedItem | null {
-  const lines = text.replace(/\r/g, "").split("\n").map((l) => l.trimEnd());
+  const lines = text.replace(/[\uFEFF\u200B]/g, "").replace(/\r/g, "").split("\n").map((l) => l.trimEnd());
   const sections: string[][] = [];
   let current: string[] = [];
   for (const line of lines) {
@@ -214,7 +214,7 @@ export function parseItem(text: string): ParsedItem | null {
   }
   sections.push(current);
 
-  const header = sections[0] ?? [];
+  const header = (sections[0] ?? []).map((l) => l.trimStart());
   const language = (Object.keys(LABELS) as GameLanguage[]).find((lang) => header.some((l) => LABELS[lang].itemClass.test(l)));
   if (!language) return null;
   const labels = LABELS[language];
