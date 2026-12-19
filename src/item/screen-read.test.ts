@@ -3,6 +3,7 @@ import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import { desecratedMods, type ModData } from "./possible-mods";
 import { matchNames, unpricedRewards, matchScreen, ranges, similarity, skeleton, values, type ScreenLine, noteAnchor, inList } from "./screen-read";
+import { chineseModText } from "./chinese";
 import rareCrossbow from "./fixtures/rare-crossbow.txt?raw";
 
 const data = modData as unknown as ModData;
@@ -19,6 +20,17 @@ describe("screen read", () => {
       [28, 35],
     ]);
     expect(similarity("abc", "abc")).toBe(1);
+  });
+
+  it("normalizes Traditional Chinese characters, fullwidth numbers and range marks", () => {
+    expect(skeleton("增加（２０～３０）％ 傷 害")).toBe("增加#%傷害");
+    expect(skeleton("增加 37(33到38)% 攻擊速度")).toBe("增加#%攻擊速度");
+    expect(skeleton("攻擊附加 12 至 19 物理傷害")).toBe("攻擊附加#至#物理傷害");
+    expect(values("造成全形 １２ 點傷害")).toEqual([12]);
+    expect(values("增加 37(33到38)% 攻擊速度")).toEqual([37]);
+    expect(ranges("增加（２０～３０）％傷害")).toEqual([[20, 30]]);
+    expect(ranges("增加（20 到 30）% 傷害")).toEqual([[20, 30]]);
+    expect(ranges("增加 20 至 30% 傷害")).toEqual([[20, 30]]);
   });
 
   it("finds the modifiers and their tier among the lines read, OCR slips included", () => {
@@ -42,6 +54,41 @@ describe("screen read", () => {
     expect(found[0].family).toBe(family);
     expect(found[0].rank).toBe(2);
     expect(found[0].roll).toBe(0);
+  });
+
+  it("finds a Traditional Chinese modifier and its tier", () => {
+    const item = parseItem(rareCrossbow)!;
+    const families = desecratedMods(item, data)!;
+    const family = [...families.prefixes, ...families.suffixes].find((candidate) =>
+      candidate.allTiers.some((tier) => {
+        const translated = chineseModText(tier.text, data.zh);
+        return translated !== tier.text && /[\u3400-\u9fff]{2}/.test(translated) && ranges(tier.text).some(([lo, hi]) => lo !== hi);
+      }),
+    )!;
+    const tier = family.allTiers.find((candidate) => {
+      const translated = chineseModText(candidate.text, data.zh);
+      return translated !== candidate.text && /[\u3400-\u9fff]{2}/.test(translated) && ranges(candidate.text).some(([lo, hi]) => lo !== hi);
+    })!;
+    const translated = chineseModText(tier.text, data.zh).replace(/\((-?\d+(?:\.\d+)?)\s*[-–~～]\s*-?\d+(?:\.\d+)?\)/g, "$1");
+    const found = matchScreen([line(translated, 50)], [family], data.zh);
+    expect(found).toHaveLength(1);
+    expect(found[0].family).toBe(family);
+    expect(found[0].rank).toBe(tier.tier);
+  });
+
+  it("matches a Traditional Chinese hybrid modifier across consecutive lines", () => {
+    const mod = data.mods.find((candidate) => {
+      if ((candidate.kind !== "prefix" && candidate.kind !== "suffix") || !candidate.text.includes("\n")) return false;
+      const translated = chineseModText(candidate.text, data.zh);
+      return translated !== candidate.text && translated.split("\n").every((part) => /[\u3400-\u9fff]{2}/.test(part));
+    })!;
+    const tier = { tier: 1, name: mod.name, level: mod.level, text: mod.text };
+    const family = { type: mod.type, kind: mod.kind, tiers: [tier], allTiers: [tier] };
+    const translated = chineseModText(tier.text, data.zh);
+    const found = matchScreen(translated.split("\n").map((part, index) => line(part, 50 + index * 30)), [family], data.zh);
+    expect(found).toHaveLength(1);
+    expect(found[0].family).toBe(family);
+    expect(found[0].text.split("\n")).toHaveLength(2);
   });
 
   it("ignores lines that are no modifier", () => {
@@ -109,6 +156,20 @@ describe("screen read", () => {
     ]);
   });
 
+  it("finds Traditional Chinese prices, stacks and minor OCR slips", () => {
+    const names = ["Exalted Orb", "Divine Orb", "Greater Exalted Orb"];
+    const found = matchNames(
+      [line("崇高石", 10), line("3個 神聖石", 40), line("高階崇高右", 70)],
+      names,
+      data.zh,
+    );
+    expect(found.map((entry) => [entry.name, entry.count])).toEqual([
+      ["Exalted Orb", 1],
+      ["Divine Orb", 3],
+      ["Greater Exalted Orb", 1],
+    ]);
+  });
+
   it("prefers the longer name in a stack line, OCR slips included", () => {
     const names = ["Exalted Orb", "Greater Exalted Orb", "Perfect Exalted Orb", "Divine Orb"];
     const found = matchNames([line("3x Greater Exalted Orb", 10), line("3x Greatcr Exaited Orb", 40), line("2x Exalted Orb", 70)], names);
@@ -123,6 +184,11 @@ describe("screen read", () => {
     const lines = [line("1x Uncut Skill Gem (Level 19)", 10), line("Skill: Rain of Blades", 40), line("Support: Fist Of Kalguur", 70), line("Gems", 100), line("2x Mystery Thing", 130)];
     const priced = matchNames(lines, ["Uncut Skill Gem (Level 19)"]);
     expect(unpricedRewards(lines, priced).map((l) => l.text)).toEqual(["Skill: Rain of Blades", "Support: Fist Of Kalguur", "2x Mystery Thing"]);
+  });
+
+  it("finds Traditional Chinese reward lines without a price", () => {
+    const lines = [line("技能：暴風箭", 10), line("輔助：快速攻擊", 40), line("賦能技能: 火焰風暴", 70), line("3個 未切割寶石", 100)];
+    expect(unpricedRewards(lines, []).map((entry) => entry.text)).toEqual(lines.map((entry) => entry.text));
   });
 
   it("finds names the OCR split or joined", () => {

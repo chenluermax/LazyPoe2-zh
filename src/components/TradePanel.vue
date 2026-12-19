@@ -10,7 +10,8 @@ import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
+import { chineseGameName } from "../item/chinese";
 import type { ParsedItem } from "../item/parser";
 import {
   DEFAULT_TRADE_OPTIONS,
@@ -44,9 +45,17 @@ const props = defineProps<{
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
 }>();
 /** A listing's gear score (undefined: no points apply, or the score is off). */
-const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item ? listingScore(l.item.sections, props.item.itemClass, props.rules) : undefined);
+const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item ? listingScore(l.item.sections, props.item.itemClass, props.rules, modData.zh) : undefined);
 /** Each line's points of a listing (for the opened item). */
-const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules) : []);
+const linePoints = (l: { item?: ListingItem }) =>
+  props.rules && l.item ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules, modData.zh) : [];
+const displayBase = (base: string) => (language.value === "zh" ? chineseGameName(base, modData.zh) : base);
+const displayClass = () =>
+  props.item.language === "zh" || props.item.language === "fr"
+    ? props.item.itemClassLabel ?? props.item.itemClass
+    : language.value === "zh"
+      ? modData.zh?.classNames?.[props.item.itemClass] ?? props.item.itemClass
+      : props.item.itemClass;
 const showScores = computed(() => !!props.rules && hasScores(props.rules));
 /** A listing's verdict (its colour; the worst one dimmed, the best one highlighted). */
 const verdictOf = (l: { item?: ListingItem }) => {
@@ -350,8 +359,8 @@ function openListing(l: Listing) {
 <template>
   <section class="trade">
     <header class="head item-head">
-      <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
-      <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}</p>
+      <h2>{{ item.nameLabel ?? item.name ?? item.baseLabel ?? item.baseType }}</h2>
+      <p class="meta">{{ displayClass() }} · {{ league }} · {{ saleLabel }}</p>
     </header>
     <p v-if="ownScore" class="own-score" :style="{ color: ownScore.verdict?.color ?? '#a59d8a' }">
       <b>{{ t("Gear score") }} {{ ownScore.total }}</b><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
@@ -368,7 +377,7 @@ function openListing(l: Listing) {
     </div>
     <label v-if="!found.unique && found.category" class="check base">
       <input v-model="sameBase" type="checkbox" />
-      {{ t("Only {base}", { base: found.base }) }}
+      {{ t("Only {base}", { base: displayBase(found.base) }) }}
     </label>
     <label v-if="!found.unique" class="check base" :title="t('Only items of this rarity, as on the trade site')">
       {{ t("Rarity") }}

@@ -2,6 +2,7 @@
 // poe.ninja and traded on the trade site's exchange (the item search doesn't list them).
 import type { ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
+import { chineseNameToEnglish } from "./chinese";
 
 const EXCHANGE_SITE = "https://www.pathofexile.com/trade2/exchange/poe2";
 
@@ -11,7 +12,9 @@ const EXCHANGE_SITE = "https://www.pathofexile.com/trade2/exchange/poe2";
  */
 export function marketName(item: ParsedItem, data: ModData, prices: Record<string, number> = {}): string | undefined {
   if (item.mods.length || ["Magic", "Rare", "Unique"].includes(item.rarity)) return undefined;
-  const names = [item.name, item.baseType].filter((n): n is string => !!n);
+  const names = [item.name, item.baseType]
+    .filter((n): n is string => !!n)
+    .map((name) => (data.zh ? chineseNameToEnglish(name, data.zh) ?? name : name));
   return names.find((n) => n in prices || !!data.exchange?.[n]);
 }
 
@@ -22,7 +25,8 @@ const HAVE = ["exalted", "divine", "chaos"];
 
 /** The trade site's exchange for an item, in a league, or undefined when it has no exchange id. */
 export function exchangeUrl(name: string, data: ModData, league: string, saleType?: string): string | undefined {
-  const id = data.exchange?.[name];
+  const canonical = data.zh ? chineseNameToEnglish(name, data.zh) ?? name : name;
+  const id = data.exchange?.[canonical];
   if (!id) return undefined;
   const q = { exchange: { status: { option: status(saleType) }, have: HAVE, want: [id] } };
   return `${EXCHANGE_SITE}/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(q))}`;

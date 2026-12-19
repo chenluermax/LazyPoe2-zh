@@ -1,19 +1,30 @@
-// Interface language: English (default) or French. Texts are written in English in the code;
-// t() gives their French version. Templates use {name} for values; texts built in code (currency
-// notes…) are matched against the templates, sentence by sentence.
+// Interface language: English (default), French or Traditional Chinese. Texts are written in
+// English in the code; t() gives their French or Chinese version. Templates use {name} for
+// values; texts built in code (currency notes…) are matched against the templates, sentence by
+// sentence.
 
 import { ref } from "vue";
+import { ZH_TW } from "./i18n.zh-TW";
 import { modData } from "./mod-data";
+import { chineseModText } from "./item/chinese";
 import { frenchModText } from "./item/french";
 
-export type Language = "en" | "fr";
+export type Language = "en" | "fr" | "zh";
 export type LanguageSetting = "auto" | Language;
 
 export const language = ref<Language>("en");
 
 export function applyLanguage(setting: LanguageSetting | undefined) {
-  language.value = setting === "en" || setting === "fr" ? setting : navigator.language.startsWith("fr") ? "fr" : "en";
-  document.documentElement.lang = language.value;
+  const browser = navigator.language.toLowerCase();
+  language.value =
+    setting === "en" || setting === "fr" || setting === "zh"
+      ? setting
+      : browser.startsWith("zh")
+        ? "zh"
+        : browser.startsWith("fr")
+          ? "fr"
+          : "en";
+  document.documentElement.lang = language.value === "zh" ? "zh-TW" : language.value;
 }
 
 const FR: Record<string, string> = {
@@ -244,8 +255,8 @@ const FR: Record<string, string> = {
     "Vous pouvez aussi définir un raccourci pour ouvrir la fenêtre (section Raccourcis), ou cliquer sur l'icône de la zone de notification.",
   Language: "Langue",
   "Automatic (Windows language)": "Automatique (langue de Windows)",
-  "Items copied from a French game client are read too, whatever this setting.":
-    "Les objets copiés depuis un jeu en français sont aussi lus, quel que soit ce réglage.",
+  "Items copied from a French or Traditional Chinese game client are read too, whatever this setting.":
+    "Les objets copiés depuis un jeu en français ou en chinois traditionnel sont aussi lus, quel que soit ce réglage.",
 
   // ---- Options: overlay
   Overlay: "Overlay",
@@ -903,36 +914,46 @@ const FR: Record<string, string> = {
   "No modifier of level {level}+ can roll on this item.": "Aucun modificateur de niveau {level}+ ne peut apparaître sur cet objet.",
 };
 
-/** Templates with values, as regular expressions (built once). */
-const TEMPLATES = Object.keys(FR)
-  .filter((k) => k.includes("{"))
-  .map((k) => {
-    const names: string[] = [];
-    const source = k
-      .split(/(\{\w+\})/)
-      .map((part) => {
-        const m = /^\{(\w+)\}$/.exec(part);
-        if (m) {
-          names.push(m[1]);
-          return "(.+?)";
-        }
-        return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      })
-      .join("");
-    return { key: k, names, re: new RegExp(`^${source}$`) };
-  });
+type Translate = Record<string, string>;
+
+/** Templates with values, as regular expressions (built once per language). */
+const buildTemplates = (dict: Translate) =>
+  Object.keys(dict)
+    .filter((k) => k.includes("{"))
+    .map((k) => {
+      const names: string[] = [];
+      const source = k
+        .split(/(\{\w+\})/)
+        .map((part) => {
+          const m = /^\{(\w+)\}$/.exec(part);
+          if (m) {
+            names.push(m[1]);
+            return "(.+?)";
+          }
+          return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        })
+        .join("");
+      return { key: k, names, re: new RegExp(`^${source}$`) };
+    });
+
+export const DICTIONARIES: Record<Exclude<Language, "en">, Translate> = { fr: FR, zh: ZH_TW };
+const TEMPLATES: Record<Exclude<Language, "en">, ReturnType<typeof buildTemplates>> = {
+  fr: buildTemplates(FR),
+  zh: buildTemplates(ZH_TW),
+};
 
 const fill = (text: string, vars: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? `{${name}}`));
 
-/** French version of one sentence built in code, found through the templates; values are translated too. */
-function matchSentence(sentence: string): string | undefined {
-  if (FR[sentence]) return FR[sentence];
-  for (const { key, names, re } of TEMPLATES) {
+/** Translation of one sentence built in code, found through the templates; values are translated too. */
+function matchSentence(sentence: string, lang: Exclude<Language, "en">): string | undefined {
+  const dict = DICTIONARIES[lang];
+  if (dict[sentence]) return dict[sentence];
+  for (const { key, names, re } of TEMPLATES[lang]) {
     const m = re.exec(sentence);
     if (!m) continue;
-    const vars = Object.fromEntries(names.map((n, i) => [n, FR[m[i + 1]] ?? m[i + 1]]));
-    return fill(FR[key], vars);
+    const vars = Object.fromEntries(names.map((n, i) => [n, dict[m[i + 1]] ?? m[i + 1]]));
+    return fill(dict[key], vars);
   }
   return undefined;
 }
@@ -943,20 +964,36 @@ function matchSentence(sentence: string): string | undefined {
  * sentence by sentence when it matches the dictionary, and kept in English otherwise.
  */
 export function t(english: string, vars?: Record<string, string | number>): string {
-  if (language.value !== "fr") return vars ? fill(english, vars) : english;
-  if (vars) return fill(FR[english] ?? english, vars);
-  const whole = matchSentence(english);
+  const lang = language.value;
+  if (lang === "en") return vars ? fill(english, vars) : english;
+  const dict = DICTIONARIES[lang];
+  if (vars) return fill(dict[english] ?? english, vars);
+  const whole = matchSentence(english, lang);
   if (whole) return whole;
   const sentences = english.split(/(?<=[.!?])\s+/);
   if (sentences.length < 2) return english;
-  return sentences.map((s) => matchSentence(s) ?? s).join(" ");
+  return sentences.map((s) => matchSentence(s, lang) ?? s).join(" ");
 }
 
 /** Game name (currency, omen, essence, bone) in the current language. */
-export const gameName = (english: string) => (language.value === "fr" ? (modData.fr?.names[english] ?? english) : english);
+export const gameName = (english: string) =>
+  language.value === "fr"
+    ? (modData.fr?.names[english] ?? english)
+    : language.value === "zh"
+      ? (modData.zh?.names[english] ?? english)
+      : english;
 
 /** Mod text in the current language. */
-export const modText = (english: string) => (language.value === "fr" ? frenchModText(english, modData.fr) : english);
-/** Mod text for an item: in French when the item was copied from a French game, else in the interface language. */
+export const modText = (english: string) =>
+  language.value === "fr"
+    ? frenchModText(english, modData.fr)
+    : language.value === "zh"
+      ? chineseModText(english, modData.zh)
+      : english;
+/** Mod text for an item: in the item's game language when it is French or Chinese, else in the interface language. */
 export const itemModText = (english: string, itemLanguage?: string) =>
-  itemLanguage === "fr" ? frenchModText(english, modData.fr) : modText(english);
+  itemLanguage === "fr"
+    ? frenchModText(english, modData.fr)
+    : itemLanguage === "zh"
+      ? chineseModText(english, modData.zh)
+      : modText(english);

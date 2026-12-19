@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { itemModText, language, modText, t, gameName } from "./i18n";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyLanguage, itemModText, language, modText, t, gameName } from "./i18n";
+import { currencyName } from "./item/listing";
 
 describe("French interface", () => {
   it("translates fixed texts, templates and texts built in code", () => {
@@ -26,6 +27,23 @@ describe("French interface", () => {
     expect(t("{n} free", { n: 2 })).toBe("2 free");
     expect(gameName("Exalted Orb")).toBe("Exalted Orb");
   });
+
+  it("translates the Traditional Chinese interface and text built in code", () => {
+    language.value = "zh";
+    expect(t("Options")).toBe("選項");
+    expect(t("Profile {n}", { n: 2 })).toBe("設定檔 2");
+    expect(t("No free affix: 3 prefixes and 3 suffixes at most.")).toContain("前綴");
+    expect(gameName("Exalted Orb")).toBe("崇高石");
+    expect(modText("#% increased attack speed")).toContain("攻擊速度");
+  });
+
+  it("shows trade listing currency names in Traditional Chinese", () => {
+    language.value = "zh";
+    expect(currencyName("divine")).toBe("神聖石");
+    expect(currencyName("greater-exalted")).toBe("高階崇高石");
+    language.value = "en";
+    expect(currencyName("divine")).toBe("Divine");
+  });
 });
 
 describe("possible mods of an item", () => {
@@ -35,5 +53,25 @@ describe("possible mods of an item", () => {
     expect(itemModText(english, "en")).toBe(english);
     expect(itemModText(english, "fr")).not.toBe(english);
     expect(itemModText(english, "fr")).toMatch(/Intelligence/);
+  });
+
+  it("follows a Traditional Chinese item's language with an English interface", () => {
+    language.value = "en";
+    const english = "#% increased attack speed";
+    expect(itemModText(english, "en")).toBe(english);
+    expect(itemModText(english, "zh")).toBe("增加#%攻擊速度");
+  });
+});
+
+describe("Traditional Chinese language selection", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["zh-TW", "zh-Hant", "zh-HK"])("detects %s from the browser language", (browserLanguage) => {
+    const root = { lang: "" };
+    vi.stubGlobal("navigator", { language: browserLanguage });
+    vi.stubGlobal("document", { documentElement: root });
+    applyLanguage("auto");
+    expect(language.value).toBe("zh");
+    expect(root.lang).toBe("zh-TW");
   });
 });

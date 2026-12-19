@@ -40,6 +40,25 @@ describe("weapon DPS", () => {
     expect(weaponDps(parseItem(fr)!)!.total).toBeCloseTo(154.225);
   });
 
+  it("reads a Traditional Chinese copy, whose ranges use 到", () => {
+    const zh = [
+      "物品種類: 十字弓",
+      "稀有度: 稀有",
+      "鷹核",
+      "蒼涼十字弓",
+      "--------",
+      "物理傷害: 28到113",
+      "元素傷害: 9到9 (augmented), 2到38 (augmented)",
+      "每秒攻擊次數: 1.55",
+      "--------",
+      "物品等級: 77",
+    ].join("\n");
+    const dps = weaponDps(parseItem(zh)!)!;
+    expect(dps.physical).toBeCloseTo(109.275);
+    expect(dps.elemental).toBeCloseTo(44.95);
+    expect(dps.total).toBeCloseTo(154.225);
+  });
+
   it("is absent for armour", () => {
     expect(weaponDps(parseItem(gloves)!)).toBeUndefined();
   });

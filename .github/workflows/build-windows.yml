@@ -1,0 +1,35 @@
+# Builds the Windows application binary on demand (no installer/updater signing).
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run data:zh:check
+      - name: Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - run: npx tauri build --no-bundle --ci
+      - name: Upload application binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: lazy-poe2-windows-x64
+          path: src-tauri/target/release/*.exe
+          if-no-files-found: error

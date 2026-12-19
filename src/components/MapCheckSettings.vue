@@ -6,6 +6,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type MapCheck, type Settings } from "../settings";
 import { modData } from "../mod-data";
 import { frenchModText } from "../item/french";
+import { chineseModText } from "../item/chinese";
 import { activeProfile, mapModTexts, markCount, markOf, withMark, withProfile, type Mark } from "../item/map-check";
 import { language, t } from "../i18n";
 
@@ -29,7 +30,8 @@ function confirmed(action: "clear"): boolean {
 const check = computed(() => settings.value!.mapCheck);
 const profile = computed(() => activeProfile(check.value));
 const all = computed(() => mapModTexts(modData));
-const shown = (text: string) => (language.value === "fr" ? frenchModText(text, modData.fr) : text);
+const shown = (text: string) =>
+  language.value === "fr" ? frenchModText(text, modData.fr) : language.value === "zh" ? chineseModText(text, modData.zh) : text;
 
 /** The list, filtered: the search in any word, or only the marked ones. */
 const rows = computed(() => {

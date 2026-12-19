@@ -60,7 +60,7 @@ function englishBase(label: string, fr: FrenchData): string | undefined {
 }
 
 /** Mods of a base, by kind and stat keys of their lines. */
-function familyOf(pool: ModDef[], kind: string, keys: string[]): ModDef[] {
+export function familyOf(pool: ModDef[], kind: string, keys: string[]): ModDef[] {
   const wanted = keys.join("\n");
   return pool
     .filter((d) => d.kind === kind && d.text.split("\n").map(statKey).join("\n") === wanted)

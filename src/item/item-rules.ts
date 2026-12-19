@@ -5,6 +5,7 @@
 // Rules are global, global with exceptions by item type, or by item type only (the user's choice).
 
 import { classLabel } from "./french";
+import { englishStatKey, type ChineseData } from "./chinese";
 import { t } from "../i18n";
 import { canSpawn, findBaseName, type ModData, type ModDef } from "./possible-mods";
 import type { ParsedItem } from "./parser";
@@ -152,8 +153,9 @@ export function withRule(rules: ItemRules, type: string, itemClass: string, rang
 }
 
 /** A modifier's rule key: its English text, lowercased, numbers as "#", lines joined by " / ". */
-export function ruleKey(text: string): string {
-  return displayText(text).toLowerCase();
+export function ruleKey(text: string, zh?: ChineseData): string {
+  const normalized = zh ? text.split("\n").map((line) => englishStatKey(line, zh)).join("\n") : text;
+  return displayText(normalized).toLowerCase();
 }
 const displayText = (text: string) => text.replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#").replace(/\n/g, " / ");
 
@@ -186,14 +188,14 @@ type ListingSections = { kind: string; lines: { text: string; tier?: string }[] 
  * comes from the line's text (numbers as "#"), the tier from the trade site ("P6", "S3"). A hybrid
  * modifier's two lines are tried together too.
  */
-export function listingLinePoints(sections: ListingSections, itemClass: string, rules: ItemRules | undefined): (number | undefined)[][] {
+export function listingLinePoints(sections: ListingSections, itemClass: string, rules: ItemRules | undefined, zh?: ChineseData): (number | undefined)[][] {
   return sections.map((s) => {
     if (s.kind !== "explicit" && s.kind !== "fractured" && s.kind !== "desecrated") return s.lines.map(() => undefined);
     return s.lines.map((line, i) => {
       const tier = Number(/\d+/.exec(line.tier ?? "")?.[0]);
       if (!tier) return undefined;
       const next = s.lines[i + 1];
-      const keys = [ruleKey(line.text), ...(next && !next.tier ? [ruleKey(`${line.text}\n${next.text}`)] : [])];
+      const keys = [ruleKey(line.text, zh), ...(next && !next.tier ? [ruleKey(`${line.text}\n${next.text}`, zh)] : [])];
       for (const key of keys) {
         const points = tierScore(ruleFor(rules, key, itemClass), tier);
         if (points !== undefined) return points;
@@ -204,9 +206,9 @@ export function listingLinePoints(sections: ListingSections, itemClass: string, 
 }
 
 /** A trade listing's score: its lines' points added up (0 when none has points; undefined: no rule has points). */
-export function listingScore(sections: ListingSections, itemClass: string, rules: ItemRules | undefined): number | undefined {
+export function listingScore(sections: ListingSections, itemClass: string, rules: ItemRules | undefined, zh?: ChineseData): number | undefined {
   if (!hasScores(rules)) return undefined;
-  const total = listingLinePoints(sections, itemClass, rules)
+  const total = listingLinePoints(sections, itemClass, rules, zh)
     .flat()
     .reduce<number>((a, b) => a + (b ?? 0), 0);
   return Math.round(total * 10) / 10;

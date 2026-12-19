@@ -1,7 +1,7 @@
-// Parser for the text Path of Exile 2 puts on the clipboard, in English or French.
+// Parser for the text Path of Exile 2 puts on the clipboard, in English, French or Traditional Chinese.
 // Supports the advanced copy (Ctrl+Alt+C), which annotates each modifier
-// with its affix type, name, tier and tags. A French item keeps its French texts
-// for display; french.ts then finds its English base and mod names.
+// with its affix type, name, tier and tags. A French or Chinese item keeps its own texts
+// for display; french.ts / chinese.ts then find its English base and mod names.
 
 import { parseWeaponStats, type WeaponStats } from "./weapon";
 
@@ -19,7 +19,7 @@ export interface ParsedMod {
   lines: string[];
 }
 
-export type GameLanguage = "en" | "fr";
+export type GameLanguage = "en" | "fr" | "zh";
 
 export interface Defences {
   armour?: number;
@@ -27,11 +27,11 @@ export interface Defences {
   energyShield?: number;
 }
 
-/** Defence lines of the properties section, English or French. */
+/** Defence lines of the properties section, English, French or Traditional Chinese. */
 const DEFENCE_LINES: [keyof Defences, RegExp][] = [
-  ["armour", /^(?:Armour|Armure) ?: (\d+)/],
-  ["evasion", /^(?:Evasion Rating|Score d['’][ée]vasion|[ÉE]vasion) ?: (\d+)/],
-  ["energyShield", /^(?:Energy Shield|Bouclier d['’][ée]nergie) ?: (\d+)/],
+  ["armour", /^(?:Armour|Armure|護甲值)\s*[:：]\s*(\d+)/],
+  ["evasion", /^(?:Evasion Rating|Score d['’][ée]vasion|[ÉE]vasion|閃避值)\s*[:：]\s*(\d+)/],
+  ["energyShield", /^(?:Energy Shield|Bouclier d['’][ée]nergie|能量護盾)\s*[:：]\s*(\d+)/],
 ];
 
 export interface ParsedItem {
@@ -41,6 +41,8 @@ export interface ParsedItem {
   itemClassLabel?: string;
   /** Base name as shown in game, for French items. */
   baseLabel?: string;
+  /** Rare/unique name as shown in game, when rewritten to English for the trade site. */
+  nameLabel?: string;
   itemClass: string;
   rarity: string;
   /** Rare/unique name. Undefined for normal and magic items. */
@@ -116,6 +118,28 @@ const LABELS: Record<GameLanguage, Labels> = {
     unidentified: "Non identifié",
     rarities: { Normal: "Normal", Magique: "Magic", Rare: "Rare", Unique: "Unique" },
   },
+  zh: {
+    itemClass: /^物品種類\s*[:：]\s*(.+)$/,
+    rarity: /^稀有度\s*[:：]\s*(.+)$/,
+    itemLevel: /^物品等級\s*[:：]\s*(\d+)/,
+    quality: /^品質\s*[:：]\s*\+?\s*(\d+)\s*%/,
+    corrupted: "已汙染",
+    sanctified: "聖化的",
+    mirrored: "已複製",
+    unidentified: "未鑑定",
+    rarities: {
+      Normal: "Normal",
+      中: "Normal",
+      普通: "Normal",
+      魔法: "Magic",
+      稀有: "Rare",
+      傳奇: "Unique",
+      通貨: "Currency",
+      寶石: "Gem",
+      命運卡: "Divination Card",
+      任務: "Quest",
+    },
+  },
 };
 
 /**
@@ -145,6 +169,35 @@ function frenchModHeader(line: string): RegExpExecArray | null {
   const tier = /(?:Palier|Rang) ?: ?(\d+)/.exec(body)?.[1];
   const match = [line, qualifiers.join(" ") || undefined, kind, name, tier, tags] as unknown as RegExpExecArray;
   return match;
+}
+
+/** Traditional Chinese modifier header, e.g. { 前綴 "Minstrel's" (階層：2) — 生命 }. */
+function chineseModHeader(line: string): RegExpExecArray | null {
+  const outer = /^\{ ?(.*?) ?\}$/.exec(line);
+  if (!outer) return null;
+  const parts = outer[1].split(/\s*[—–]\s*/);
+  const body = parts[0];
+  const tags = parts.slice(1).join(" — ");
+  const kind = /前綴/.test(body)
+    ? "Prefix"
+    : /後綴/.test(body)
+      ? "Suffix"
+      : /固定詞綴|固定|汙染附魔|污染附魔/.test(body)
+        ? "Implicit"
+        : /傳奇詞綴|傳奇/.test(body)
+          ? "Unique"
+          : /附魔|工藝|瓦爾/.test(body)
+            ? "Other"
+            : undefined;
+  if (!kind) return null;
+  const qualifiers = [
+    /已破裂|已破碎/.test(body) ? "Fractured" : "",
+    /已褻瀆|褻瀆/.test(body) ? "Desecrated" : "",
+    /已工藝|工藝/.test(body) ? "Crafted" : "",
+  ].filter(Boolean);
+  const name = /"([^"]*)"|「([^」]*)」|“([^”]*)”/.exec(body);
+  const tier = /(?:階層|階級)\s*[:：]\s*(\d+)/.exec(body)?.[1];
+  return [line, qualifiers.join(" ") || undefined, kind, name?.[1] ?? name?.[2] ?? name?.[3], tier, tags] as unknown as RegExpExecArray;
 }
 
 export function parseItem(text: string): ParsedItem | null {
@@ -208,27 +261,34 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
   for (const line of section) {
     const itemLevel = labels.itemLevel.exec(line);
     if (itemLevel) item.itemLevel = Number(itemLevel[1]);
-    // "Requires: Level 61, 42 Dex" (French: "Nécessite : Niveau 61"), or a "Requirements:"
-    // section with a "Level: 61" line.
+    // "Requires: Level 61, 42 Dex" (French: "Nécessite : Niveau 61", Chinese: "需求: 等級 61"),
+    // or a "Requirements:" section with a "Level: 61" line.
     const required =
-      /^(?:Requires|Requirements|N[ée]cessite|Requiert|Pr[ée]requis)\s*:?\s*(?:Level|Niveau)\s*:?\s*(\d+)/i.exec(line) ??
-      (/^(?:Requirements|Pr[ée]requis|N[ée]cessite)/i.test(section[0]) ? /^(?:Level|Niveau)\s*:\s*(\d+)/i.exec(line) : null);
+      /^(?:Requires|Requirements|N[ée]cessite|Requiert|Pr[ée]requis|需求)\s*[:：]?\s*(?:Level|Niveau|等級)\s*[:：]?\s*(\d+)/i.exec(line) ??
+      (/^(?:Requirements|Pr[ée]requis|N[ée]cessite|需求)\s*[:：]?$/i.test(section[0])
+        ? /^(?:Level|Niveau|等級)\s*[:：]\s*(\d+)/i.exec(line)
+        : null);
     if (required) item.requiredLevel = Number(required[1]);
-    const stack = /^(?:Stack Size|Taille de la pile|Taille de pile)\s*:\s*([\d\s.,\u00a0]+)\//.exec(line);
+    const stack = /^(?:Stack Size|Taille de la pile|Taille de pile|堆疊數量)\s*[:：]\s*([\d\s.,\u00a0]+)\//.exec(line);
     if (stack) item.stackSize = Number(stack[1].replace(/[\s.,\u00a0]/g, ""));
     const quality = labels.quality.exec(line);
     if (quality) item.quality = Number(quality[1]);
-    if (line === labels.corrupted) item.corrupted = true;
-    if (line === labels.sanctified) item.sanctified = true;
-    if (line === labels.mirrored) item.mirrored = true;
-    if (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`)) {
+    if (sameStatus(line, labels.corrupted)) item.corrupted = true;
+    if (sameStatus(line, labels.sanctified)) item.sanctified = true;
+    if (sameStatus(line, labels.mirrored)) item.mirrored = true;
+    if (
+      line === labels.unidentified ||
+      line.startsWith(`${labels.unidentified} (`) ||
+      line.startsWith(`${labels.unidentified}（`)
+    ) {
       item.unidentified = true;
-      const tier = /\((?:Tier|Palier|Rang) ?:? ?(\d+)\)$/.exec(line);
+      const tier = /[（(]\s*(?:Tier|Palier|Rang|階層|階級)\s*[:：]?\s*(\d+)\s*[）)]$/.exec(line);
       if (tier) item.unidentifiedTier = Number(tier[1]);
     }
   }
 
-  const headerOf = (l: string) => (item.language === "fr" ? frenchModHeader(l) : MOD_HEADER.exec(l));
+  const headerOf = (l: string) =>
+    item.language === "fr" ? frenchModHeader(l) : item.language === "zh" ? chineseModHeader(l) ?? MOD_HEADER.exec(l) : MOD_HEADER.exec(l);
   if (section.some((l) => headerOf(l))) {
     item.isAdvancedCopy = true;
     parseAdvancedMods(section, item, headerOf);
@@ -236,13 +296,18 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
   }
 
   // Sections without modifier headers: granted skills, runes, enchants, or plain (simple copy) mods.
-  const skills = section.filter((l) => /^(?:Grants Skill|Confère la compétence)\s*:/.test(l));
+  const skills = section.filter((l) => /^(?:Grants Skill|Confère la compétence|賦予技能)\s*[:：]/.test(l));
   if (skills.length) item.grantedSkills = [...(item.grantedSkills ?? []), ...skills];
   if (section.every((l) => l.endsWith(" (rune)"))) {
     item.runes.push(...section.map((l) => stripSuffix(l, " (rune)")));
   } else if (section.every((l) => l.endsWith(" (enchant)"))) {
     item.enchants.push(...section.map((l) => stripSuffix(l, " (enchant)")));
   }
+}
+
+/** Status lines are exact; tolerate the two common Traditional variants of "corrupted". */
+function sameStatus(line: string, label: string): boolean {
+  return line === label || line.replace(/污/g, "汙") === label;
 }
 
 function parseAdvancedMods(section: string[], item: ParsedItem, headerOf: (l: string) => RegExpExecArray | null): void {
@@ -256,7 +321,7 @@ function parseAdvancedMods(section: string[], item: ParsedItem, headerOf: (l: st
         qualifier: qualifier || undefined,
         name: name || undefined,
         tier: tier ? Number(tier) : undefined,
-        tags: tags ? tags.split(", ") : [],
+        tags: tags ? tags.split(/\s*[,，]\s*/).filter(Boolean) : [],
         lines: [],
       };
       item.mods.push(mod);
@@ -287,7 +352,8 @@ export interface AffixSlots {
 
 /** True for a Desecrated modifier, revealed or not. */
 export const isDesecrated = (mod: ParsedMod) =>
-  !!mod.qualifier?.includes("Desecrated") || mod.lines.some((l) => /Unrevealed|Desecrated|Profan|non révél/i.test(l));
+  !!mod.qualifier?.includes("Desecrated") ||
+  mod.lines.some((l) => /Unrevealed|Desecrated|Profan|non révél|未揭露|已褻瀆|褻瀆/i.test(l));
 
 /**
  * Flasks and charms are Normal or Magic only. Tablets too: only an Atlas passive

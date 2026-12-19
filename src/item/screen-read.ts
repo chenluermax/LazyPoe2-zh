@@ -4,6 +4,7 @@
  * be copied, like the Well of Souls' options.
  */
 import type { ModFamily, ModTier } from "./possible-mods";
+import { chineseModText, type ChineseData } from "./chinese";
 
 export interface ScreenLine {
   text: string;
@@ -34,16 +35,19 @@ export interface ScreenMatch {
 
 /** Numbers, with a "(min-max)" range or a "min-max" pair after them taken as part of them. */
 const NUMBER = /[+-]?\d+(?:[.,]\d+)?/g;
-const VALUE_GROUP = /[+-]?\(?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\)?/g;
+const VALUE_GROUP = /[+-]?\(?\d+(?:[.,]\d+)?(?:\s*[-–~]\s*[+-]?\d+(?:[.,]\d+)?)?\)?/g;
 
 /** "(110-134)% increased Physical Damage" → "#% increased physical damage". */
 export function skeleton(text: string): string {
   return text
+    .normalize("NFKC")
     .toLowerCase()
-    .replace(/(\d)\s*\(\s*-?[\d.,]+\s*[-–]\s*-?[\d.,]+\s*\)/g, "$1") // "111(110-134)" → "111", "-13(-15--10)" → "-13"
+    .replace(/(\d)\s*\(\s*-?[\d.,]+\s*[-–~～到至]\s*-?[\d.,]+\s*\)/g, "$1") // "111(110-134)" → "111", "-13(-15--10)" → "-13"
     .replace(VALUE_GROUP, "#")
-    .replace(/[^a-z#%+]+/g, " ")
+    .replace(/[^a-z#%+\u3400-\u9fff]+/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/([\u3400-\u9fff])\s+/g, "$1")
+    .replace(/\s+([\u3400-\u9fff])/g, "$1")
     .trim();
 }
 
@@ -59,7 +63,8 @@ function cleanOcr(text: string): string {
 /** The values written in a line, in order: "111(110-134)%" gives 111. */
 export function values(text: string): number[] {
   const out: number[] = [];
-  const stripped = text.replace(/(\d)\s*\(\s*-?[\d.,]+\s*[-–]\s*-?[\d.,]+\s*\)/g, "$1");
+  const normalized = text.normalize("NFKC");
+  const stripped = normalized.replace(/(\d)\s*\(\s*-?[\d.,]+\s*[-–~～到至]\s*-?[\d.,]+\s*\)/g, "$1");
   // A minus counts ("-13% to Cold Resistance"), not the dash of "10-20" after a digit.
   for (const m of stripped.matchAll(NUMBER)) {
     const n = Number(m[0].replace(",", "."));
@@ -71,14 +76,12 @@ export function values(text: string): number[] {
 /** A tier's text as one range per value: "(10-20)% … +5 to …" → [[10,20],[5,5]]. */
 export function ranges(text: string): [number, number][] {
   const out: [number, number][] = [];
+  const normalized = text.normalize("NFKC");
   // Signed: "(-15--10)" is [-15, -10]; a "-" right after a digit is the range's dash.
-  for (const m of text.matchAll(/\(\s*(-?[\d.]+)\s*[-–]\s*(-?[\d.]+)\s*\)|(?<![\d)])(-?[\d.]+)|([\d.]+)/g)) {
-    if (m[4] !== undefined) {
-      out.push([Number(m[4]), Number(m[4])]);
-      continue;
-    }
+  for (const m of normalized.matchAll(/\(?\s*(-?[\d.]+)\s*(?:[-–~～到至])\s*(-?[\d.]+)\s*\)?|(?<![\d.)])(-?[\d.]+)|([\d.]+)/g)) {
     if (m[1] !== undefined) out.push([Number(m[1]), Number(m[2])]);
-    else out.push([Number(m[3]), Number(m[3])]);
+    else if (m[3] !== undefined) out.push([Number(m[3]), Number(m[3])]);
+    else if (m[4] !== undefined) out.push([Number(m[4]), Number(m[4])]);
   }
   return out;
 }
@@ -102,13 +105,29 @@ const MIN_SCORE = 0.8;
  * The modifiers recognised among the lines read, best match per line, top to bottom. A
  * modifier of several lines (hybrids) needs them one under the other.
  */
-export function matchScreen(lines: ScreenLine[], families: ModFamily[]): ScreenMatch[] {
+export function matchScreen(lines: ScreenLine[], families: ModFamily[], zh?: ChineseData): ScreenMatch[] {
   const read = [...lines]
     .sort((a, b) => a.y - b.y || a.x - b.x)
     .map((l) => ({ line: l, text: cleanOcr(l.text), shape: skeleton(cleanOcr(l.text)) }))
-    .filter((l) => l.shape.replace(/[^a-z]/g, "").length >= 6);
-  // Each family's text shape, line by line (from its best tier).
-  const shapes = families.map((f) => ({ family: f, lines: (f.allTiers[0] ?? f.tiers[0]).text.split("\n").map(skeleton) }));
+    .filter((l) =>
+      /[\u3400-\u9fff]/.test(l.shape)
+        ? (l.shape.match(/[\u3400-\u9fff]/g)?.length ?? 0) >= 2
+        : (l.shape.match(/[a-z]/g)?.length ?? 0) >= 6,
+    );
+  // Each family's text shape, line by line (from its best tier), in both client languages.
+  const shapes = families.flatMap((family) => {
+    const text = (family.allTiers[0] ?? family.tiers[0]).text;
+    const variants = [text];
+    if (zh) {
+      const translated = chineseModText(text, zh);
+      if (translated !== text) variants.push(translated);
+    }
+    return variants.map((variant) => ({
+      family,
+      lines: variant.split("\n").map(skeleton),
+      chinese: /[\u3400-\u9fff]/.test(variant),
+    }));
+  });
 
   const found: ScreenMatch[] = [];
   const used = new Set<number>();
@@ -120,7 +139,8 @@ export function matchScreen(lines: ScreenLine[], families: ModFamily[]): ScreenM
       let total = 0;
       for (let k = 0; k < s.lines.length; k++) total += similarity(read[i + k].shape, s.lines[k]);
       const score = total / s.lines.length;
-      if (score >= MIN_SCORE && (!best || score > best.score || (score === best.score && s.lines.length > best.count)))
+      const threshold = s.chinese ? 0.75 : MIN_SCORE;
+      if (score >= threshold && (!best || score > best.score || (score === best.score && s.lines.length > best.count)))
         best = { family: s.family, score, count: s.lines.length };
     }
     if (!best) continue;
@@ -167,10 +187,14 @@ export interface NameMatch {
 /** "Greater Rune of Leadership" → "greater rune of leadership": letters only, for names. */
 const nameShape = (s: string) =>
   s
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/[’']/g, "")
-    .replace(/[^a-z]+/g, " ")
+    .replace(/[^a-z0-9\u3400-\u9fff]+/g, " ")
     .trim();
+
+const compactName = (s: string) => nameShape(s).replace(/\s+/g, "");
+const cjkLength = (s: string) => (s.match(/[\u3400-\u9fff]/g) ?? []).length;
 
 /**
  * The priced items named among the lines read (runes, currency, essences…), top to bottom.
@@ -205,22 +229,36 @@ export function inList<T extends { x: number; y: number; width: number; height: 
   return column.length >= 3 ? lines.filter((l) => column.includes(l)) : lines;
 }
 
-export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
+export function matchNames(lines: ScreenLine[], names: string[], zh?: ChineseData): NameMatch[] {
   const numbers = (s: string): string[] => s.match(/\d+/g) ?? [];
-  const known = names.map((name) => ({ name, shape: nameShape(name), numbers: numbers(name) })).filter((n) => n.shape.length >= 4);
+  const known = names.flatMap((name) => {
+    const aliases = zh?.names[name] ? [zh.names[name]] : [];
+    return [name, ...aliases].map((alias) => ({
+      name,
+      displayName: alias,
+      shape: nameShape(alias),
+      compact: compactName(alias),
+      numbers: numbers(alias),
+      chinese: cjkLength(alias) > 0,
+    }));
+  }).filter((n) => (n.chinese ? cjkLength(n.displayName) >= 2 : n.shape.replace(/[^a-z]/g, "").length >= 4));
   const found: NameMatch[] = [];
   for (const line of [...lines].sort((a, b) => a.y - b.y || a.x - b.x)) {
     const text = cleanOcr(line.text);
-    const shape = nameShape(text);
-    if (shape.length < 4) continue;
+    const stripped = text
+      .replace(/^\s*\d+\s*(?:個|个)\s*/u, "")
+      .replace(/\d+\s*[x×]\s*|\b[x×]\s*\d+/gi, " ");
+    const shape = nameShape(stripped);
+    const compact = compactName(stripped);
+    if (shape.replace(/[^a-z]/g, "").length < 4 && cjkLength(shape) < 2) continue;
     const words = shape.split(" ");
     // Without the stack size ("1x"), which isn't part of a name.
-    const inLine = numbers(text.replace(/\d+\s*[x×]\s|\b[x×]\s*\d+/gi, " "));
-    let best: { name: string; score: number; rank: number } | undefined;
+    const inLine = numbers(stripped);
+    let best: { name: string; score: number; rank: number; chinese: boolean } | undefined;
     for (const n of known) {
       // A number in the name (a gem's level) must be the line's: "Level 19" isn't "Level 12".
       if (n.numbers.some((d) => !inLine.includes(d))) continue;
-      let score = similarity(shape, n.shape);
+      let score = n.chinese ? similarity(compact, n.compact) : similarity(shape, n.shape);
       // The name inside a longer line ("3x Greater Exalted Orb"): the line's words, as many as
       // the name's, compared with it (OCR slips included).
       const size = n.shape.split(" ").length;
@@ -232,14 +270,15 @@ export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
           for (let i = 0; i + w <= words.length; i++) score = Math.max(score, similarity(words.slice(i, i + w).join(""), flat));
         }
       }
-      if (score < 0.85) continue;
+      if (n.chinese && score < 0.75 && n.compact.length >= 3 && compact.includes(n.compact)) score = 0.85;
+      if (score < (n.chinese ? 0.75 : 0.85)) continue;
       // The longer name wins over one it contains ("Greater Exalted Orb" over "Exalted Orb"),
       // even with an OCR slip in its extra word.
       const rank = score * n.shape.length + n.numbers.length;
-      if (!best || rank > best.rank) best = { name: n.name, score, rank };
+      if (!best || rank > best.rank) best = { name: n.name, score, rank, chinese: n.chinese };
     }
     if (!best) continue;
-    const stack = /(\d+)\s*[x×]\b|\b[x×]\s*(\d+)/i.exec(text);
+    const stack = /(\d+)\s*(?:[x×]|\u500b|\u4e2a)|[x×]\s*(\d+)/iu.exec(text);
     found.push({
       name: best.name,
       text: line.text,
@@ -261,6 +300,10 @@ export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
 export function unpricedRewards(lines: ScreenLine[], priced: NameMatch[]): ScreenLine[] {
   const pricedAt = new Set(priced.map((m) => `${m.x},${m.y}`));
   return lines.filter(
-    (line) => !pricedAt.has(`${line.x},${line.y}`) && /^\s*([\dlI]+\s*[x×]\s+[a-z]{3}|(skill|support)\s*[:;]\s*[a-z]{3})/i.test(cleanOcr(line.text)),
+    (line) =>
+      !pricedAt.has(`${line.x},${line.y}`) &&
+      /^\s*(?:[\dlI]+\s*(?:[x×]|\u500b|\u4e2a)\s*[a-z\u3400-\u9fff]{3}|(?:skill|support)\s*[:;]\s*[a-z]{3}|(?:技能|輔助|賦能技能)\s*[:：]\s*[\u3400-\u9fff]{2})/iu.test(
+        cleanOcr(line.text).normalize("NFKC"),
+      ),
   );
 }

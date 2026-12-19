@@ -7,9 +7,10 @@ import bundled from "./data/mod-data.json";
 import { clearModCaches, type ModData } from "./item/possible-mods";
 import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
+import { resolveChinese } from "./item/chinese";
 import { logMessage } from "./updates";
 
-const REMOTE_URL = "https://raw.githubusercontent.com/andyanthoine/LazyPoe2/main/src/data/mod-data.json";
+const REMOTE_URL = "https://raw.githubusercontent.com/chenluermax/LazyPoe2-zh/main/src/data/mod-data.json";
 const STORAGE_KEY = "lazypoe2.modData";
 const CHECKED_KEY = "lazypoe2.modDataChecked";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,8 +44,12 @@ function isUsable(d: unknown): d is Stamped {
 const isNewer = (d: Stamped) => d.generatedAt > modData.generatedAt;
 
 function use(d: Stamped) {
-  // Data built before the trade stat ids were added keeps the ones of this version.
-  Object.assign(modData, d.trade ? d : { ...d, trade: modData.trade ?? BUNDLED.trade });
+  // Data built before the trade stat ids or Chinese texts were added keeps the ones of this version.
+  Object.assign(modData, {
+    ...d,
+    trade: d.trade ?? modData.trade ?? BUNDLED.trade,
+    zh: d.zh ?? modData.zh ?? BUNDLED.zh,
+  });
   clearModCaches();
   modDataVersion.version = d.version;
   modDataVersion.date = d.generatedAt.slice(0, 10);
@@ -84,8 +89,8 @@ export async function refreshModData(): Promise<void> {
   }
 }
 
-/** Parses copied item text (English or French game client) against the data in use. */
+/** Parses copied item text (English, French or Traditional Chinese game client) against the data in use. */
 export function readItem(text: string): ParsedItem | null {
   const item = parseItem(text);
-  return item && resolveFrench(item, modData);
+  return item && resolveChinese(resolveFrench(item, modData), modData);
 }

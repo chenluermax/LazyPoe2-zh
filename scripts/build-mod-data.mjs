@@ -396,7 +396,7 @@ const trade = await loadTradeStats();
 // If poe2db can't be read, the weights of the previous build are kept.
 
 const POE2DB = "https://poe2db.tw/us/";
-const POE2DB_HEADERS = { "User-Agent": "LazyPoe2 data build (once a day; github.com/andyanthoine/LazyPoe2)" };
+const POE2DB_HEADERS = { "User-Agent": "LazyPoe2 data build (once a day; github.com/chenluermax/LazyPoe2-zh)" };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** JSON arrays of mods embedded in a poe2db page ("normal", "desecrated"…), and its "opt" object. */
@@ -509,6 +509,14 @@ async function previousWeights() {
   }
 }
 
+async function previousZh() {
+  try {
+    return JSON.parse(await readFile(OUTPUT, "utf8")).zh;
+  } catch {
+    return undefined;
+  }
+}
+
 let weights;
 try {
   weights = await loadWeights();
@@ -516,6 +524,9 @@ try {
   weights = await previousWeights();
   console.warn(`Mod weights not updated (${e.message}); ${weights ? "keeping the previous ones" : "none available"}.`);
 }
+// Kept here too so running this script alone doesn't drop the Chinese block; `npm run data`
+// rebuilds it afterwards from the fresh bases and trade stats.
+const zh = await previousZh();
 
 const data = {
   // Bump when the shape of this file changes: installed apps only take files of their own schema.
@@ -532,6 +543,7 @@ const data = {
   omens,
   icons,
   fr,
+  zh,
   weights,
   trade,
   exchange,

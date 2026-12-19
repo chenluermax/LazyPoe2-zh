@@ -3,7 +3,7 @@
 // the wanted ones in green. Clicking a modifier changes its mark (saved in the profile).
 import { computed, nextTick, onMounted, watch } from "vue";
 import { modData } from "../mod-data";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
 import type { ParsedItem } from "../item/parser";
 import type { MapCheck } from "../settings";
 import { activeProfile, mapLines, mapSummary, markCount, nextMark, withMark, withProfile, type MapLine } from "../item/map-check";
@@ -12,11 +12,14 @@ const props = defineProps<{ item: ParsedItem; check: MapCheck }>();
 const emit = defineEmits<{ change: [check: MapCheck]; layout: [] }>();
 
 const profile = computed(() => activeProfile(props.check));
-const lines = computed(() => mapLines(props.item, profile.value, modData.fr?.toEnglish));
+const chinese = computed(() => (props.item.language === "zh" || (!props.item.language && language.value === "zh") ? modData.zh : undefined));
+const french = computed(() => (props.item.language === "fr" || language.value === "fr" ? modData.fr?.toEnglish : undefined));
+const lines = computed(() => mapLines(props.item, profile.value, french.value, chinese.value));
 const bricks = computed(() => lines.value.filter((l) => l.mark === "brick").length);
 const dangers = computed(() => lines.value.filter((l) => l.mark === "danger").length);
 const wanted = computed(() => lines.value.filter((l) => l.mark === "wanted").length);
 const summary = computed(() => mapSummary(props.item));
+const summaryLabel = (label: string) => (language.value === "zh" ? modData.zh?.properties?.[label] ?? label : label);
 const noMarks = computed(() => !markCount(profile.value));
 
 function cycle(line: MapLine) {
@@ -43,7 +46,7 @@ onMounted(() => nextTick(() => emit("layout")));
 <template>
   <section class="map-check">
     <header>
-      <h2>{{ item.name || item.baseType }}</h2>
+      <h2>{{ item.nameLabel ?? item.name ?? item.baseLabel ?? item.baseType }}</h2>
       <label v-if="check.profiles.length > 1" class="profile">
         {{ t("Profile") }}
         <select :value="Math.min(check.active, check.profiles.length - 1)" @change="pickProfile(Number(($event.target as HTMLSelectElement).value))">
@@ -59,7 +62,7 @@ onMounted(() => nextTick(() => emit("layout")));
 
     <dl v-if="summary.length" class="summary">
       <template v-for="s in summary" :key="s.label">
-        <dt>{{ s.label }}</dt>
+        <dt>{{ summaryLabel(s.label) }}</dt>
         <dd>{{ s.value }}</dd>
       </template>
     </dl>

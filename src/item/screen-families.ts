@@ -3,10 +3,18 @@
  * named on screen (the Well of Souls shows the item's tooltip), or else of every kind of item.
  */
 import { parseItem, type ParsedItem } from "./parser";
+import { chineseBase } from "./chinese";
 import { desecratedMods, possibleMods, type ModData, type ModFamily } from "./possible-mods";
 import type { ScreenLine } from "./screen-read";
 
-const shape = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z]+/g, " ").trim();
+const shape = (s: string) =>
+  s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .replace(/[^a-z0-9\u3400-\u9fff]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** A Rare of this base, for its modifier pool only. */
 function stubItem(baseName: string): ParsedItem | null {
@@ -41,9 +49,14 @@ function allFamilies(data: ModData): ModFamily[] {
 
 export function screenFamilies(item: ParsedItem | null, lines: ScreenLine[], data: ModData): ModFamily[] {
   if (item) return familiesOf(item, data);
-  const bases = new Map(Object.keys(data.bases).map((name) => [shape(name), name]));
+  const bases = Object.keys(data.bases)
+    .map((name) => ({ name, key: shape(name) }))
+    .sort((a, b) => b.key.length - a.key.length);
   for (const line of lines) {
-    const name = bases.get(shape(line.text));
+    const lineShape = shape(line.text);
+    const name =
+      (data.zh ? chineseBase(line.text, data.zh) : undefined) ??
+      bases.find((base) => lineShape === base.key || lineShape.includes(base.key))?.name;
     const stub = name ? stubItem(name) : null;
     if (stub) return familiesOf(stub, data);
   }

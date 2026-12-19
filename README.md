@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <sub>Free and open source (GPL-3.0) · English and French · inspired by Exiled Exchange 2 · a small donation of any amount removes the donate bar (<a href="#support-the-project-">how</a>)</sub>
+  <sub>Free and open source (GPL-3.0) · English, French and Traditional Chinese · inspired by Exiled Exchange 2 · a small donation of any amount removes the donate bar (<a href="#support-the-project-">how</a>)</sub>
 </p>
 
 <p align="center">
@@ -51,6 +51,16 @@ LazyPoe2 follows Grinding Gear Games' rules for third-party tools:
 - it only uses the **clipboard** (the game's own item copy, read once per key press), the **Client.txt** log file (read only), **public APIs** (the official trade site, poe.ninja) and, only when you press **Alt + B**, a **screenshot of the game window** read by Windows' text recognition (read only, nothing sent to the game).
 
 One optional feature goes beyond these rules and is **off by default**: chat commands (F5 types `/hideout` in the chat). Turn it on only if you accept that risk.
+
+## Traditional Chinese (international server)
+
+This fork adds a Traditional Chinese (正體中文) interface and reads items copied from a Traditional Chinese game client, while keeping every trade and price lookup on the **international server**:
+
+- The trade site and currency exchange always use `www.pathofexile.com/trade2/.../poe2`, and prices come from poe.ninja's international PoE2 economy. There is no Taiwanese trade server endpoint at runtime, and the data build does not use `pathofexile.tw`.
+- Chinese item bases, classes, unique names and modifiers are resolved to English canonical names and official trade stat IDs before the search URL is built. When one Chinese modifier text stands for several English stats, all of their trade stat IDs are searched together; an untranslated Chinese name is left out rather than sent to the trade API.
+- Choose **Options → Language → 正體中文** (or `auto` on a Traditional Chinese Windows locale). Screen reading (OCR) follows the same language setting: install the Windows **中文(繁體，台灣)** OCR optional feature and set the interface language to 正體中文 when playing with a Chinese game client.
+
+The data coverage, automated checks and the Windows manual acceptance checklist are in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Features
 
@@ -98,11 +108,11 @@ One optional feature goes beyond these rules and is **off by default**: chat com
 - 💬 **Tooltips that stay out of the way** — hover a line for every tier and more, in the app's own style, never over the text you're pointing at.
 - ⬆️ **Updates in one click**, a log and a "Copy diagnostic info" button for bug reports.
 - 🎙️ **Record a problem** — something goes wrong? Start a recording in Options → About, do it again, stop, and copy the report: it shows what LazyPoe2 did (shortcuts, the game window, the item read, what the overlay showed). Questions and reports are welcome on [Discord](https://discord.gg/97XVhFRtr5).
-- 🇫🇷 **English and French** — the interface (⚙ Options → Language, Windows language by default), and items copied from a French game client.
+- 🌏 **English, French and Traditional Chinese** — the interface (⚙ Options → Language, Windows language by default), and items copied from a French or Traditional Chinese game client.
 - 🪶 **Lives in the system tray**, starts with Windows if you want, opens from a hot corner or a shortcut, and only one copy runs at a time.
 - 🔄 **Up to date without new versions** — the mod data is refreshed every day and downloaded by the app.
 
-Mod data comes from [RePoE PoE2](https://repoe-fork.github.io/poe2/) (extracted from the game files), essences and mod spawn weights from [poe2db](https://poe2db.tw/) (read once a day by the data build, never by the app itself), French texts from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)'s data (MIT licence, built from the game and the official trade API).
+Mod data comes from [RePoE PoE2](https://repoe-fork.github.io/poe2/) (extracted from the game files), essences and mod spawn weights from [poe2db](https://poe2db.tw/) (read once a day by the data build, never by the app itself), French texts from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)'s data and Traditional Chinese texts from [Sidekick](https://github.com/Sidekick-Poe/Sidekick) and Exiled Exchange 2 (both MIT licence, built from the game and the official trade API), plus manual overrides in `scripts/zh-stat-overrides.json`.
 
 ## Download
 
@@ -155,7 +165,8 @@ Needs [Node.js](https://nodejs.org/) and [Rust](https://rustup.rs/).
 npm install
 npm run tauri dev      # development
 npm test               # tests
-npm run data           # refresh the mod data from RePoE and poe2db
+npm run data           # refresh the mod data from RePoE, poe2db and the Chinese sources
+npm run data:zh:check  # validate the Traditional Chinese block and its coverage
 npm run tauri build    # installer
 ```
 

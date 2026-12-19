@@ -81,4 +81,18 @@ describe("map check", () => {
     const listed = new Set(mapModTexts(modData as never).map((m) => m.key));
     for (const k of keys) expect(listed.has(k), k).toBe(true);
   });
+
+  it("maps Traditional Chinese map lines to the English profile keys", () => {
+    const ChineseWaystone = {
+      ...item,
+      language: "zh" as const,
+      properties: ["怪群大小：+17%（強化）"],
+      mods: [{ ...item.mods[1], lines: ["增加 17% 怪物傷害 — 無法變動的值"] }],
+    };
+    const lines = mapLines(ChineseWaystone, { name: "Ranger", danger: [], wanted: ["#% increased monster damage"] }, {}, modData.zh);
+    expect(lines).toEqual([
+      { text: "增加 17% 怪物傷害", key: "#% increased monster damage", kind: "prefix", mark: "wanted" },
+    ]);
+    expect(mapSummary(ChineseWaystone)).toEqual([{ label: "怪群大小", value: "+17%" }]);
+  });
 });

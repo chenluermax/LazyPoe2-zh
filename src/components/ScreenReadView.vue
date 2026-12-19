@@ -3,7 +3,7 @@
 // would be on the last item checked.
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { modData } from "../mod-data";
-import { t } from "../i18n";
+import { itemModText, t } from "../i18n";
 import type { ParsedItem } from "../item/parser";
 import { screenFamilies } from "../item/screen-families";
 import { matchScreen, type ScreenLine } from "../item/screen-read";
@@ -16,7 +16,7 @@ const emit = defineEmits<{ back: []; layout: [] }>();
  * level not applied: the Well of Souls offered a level 65 Kurgal modifier on an ilvl 61 dagger.
  */
 const families = computed(() => screenFamilies(props.item, props.lines, modData));
-const matches = computed(() => matchScreen(props.lines, families.value));
+const matches = computed(() => matchScreen(props.lines, families.value, modData.zh));
 const showLines = ref(false);
 
 const pct = (roll?: number) => (roll === undefined ? "" : `${Math.round(roll * 100)}%`);
@@ -31,8 +31,10 @@ onMounted(() => nextTick(() => emit("layout")));
     <h2>{{ t("Read on screen") }}</h2>
     <p class="experimental">{{ t("Experimental OCR: a line may be missed or misread") }}</p>
     <p v-if="item" class="meta">
-      {{ t("Tiers for your last item checked:") }} <strong>{{ item.name || item.baseType }}</strong
-      ><template v-if="item.name"> · {{ item.baseType }}</template><template v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</template>
+      {{ t("Tiers for your last item checked:") }}
+      <strong>{{ item.nameLabel ?? item.name ?? item.baseLabel ?? item.baseType }}</strong>
+      <template v-if="item.name"> · {{ item.baseLabel ?? item.baseType }}</template>
+      <template v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</template>
     </p>
     <p v-else-if="!matches.length" class="warn">{{ t("Check the item first (mod check), so its tiers are known: then read the screen again.") }}</p>
     <p v-if="error" class="error">{{ error }}</p>
@@ -47,7 +49,7 @@ onMounted(() => nextTick(() => emit("layout")));
             ><span v-if="m.family.abyssal" class="mark">◆ </span>{{ m.text.replace("\n", " · ") }}</span
           >
           <span class="detail">
-            <template v-if="m.tier">{{ m.tier.text.replace("\n", " · ") }} · {{ t("roll {pct}", { pct: pct(m.roll) }) }}</template>
+            <template v-if="m.tier">{{ itemModText(m.tier.text, item?.language).replace("\n", " · ") }} · {{ t("roll {pct}", { pct: pct(m.roll) }) }}</template>
             <template v-else>{{ t("The value read fits no tier: it may be misread.") }}</template>
             <template v-if="m.family.lord"> · {{ m.family.lord }}</template>
             <template v-if="m.tier && !m.family.abyssal && item?.itemLevel && m.tier.level > item.itemLevel">

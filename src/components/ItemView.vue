@@ -111,8 +111,14 @@ function saveIn(slot: string) {
 const savedName = (slot: string) => {
   const text = props.myGear?.[slot];
   const item = text ? readItem(text) : null;
-  return item ? item.name || item.baseType : "";
+  return item ? item.nameLabel ?? item.name ?? item.baseLabel ?? item.baseType : "";
 };
+const shownItemClass = () =>
+  props.item.language === "zh"
+    ? props.item.itemClassLabel ?? props.item.itemClass
+    : language.value === "zh"
+      ? modData.zh?.classNames?.[props.item.itemClass] ?? props.item.itemClassLabel ?? props.item.itemClass
+      : props.item.itemClassLabel ?? props.item.itemClass;
 /** The same item text (line ends and spaces aside). */
 const sameText = (a?: string, b?: string) => !!a && !!b && a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 /** The slot this very item is saved in, if any: no Compare or Replace for it then. */
@@ -157,7 +163,7 @@ watch(
 const slotLabel = (slot: string) => {
   const title = slotTitle(slot);
   if (title.params || /^Ring \d$/.test(slot)) return t(title.key, title.params);
-  return props.item.itemClassLabel ?? slot;
+  return shownItemClass() || slot;
 };
 /** The notice shows until a piece of gear is saved for this item type, and in the comparison. */
 const anySaved = computed(() => gearSlots.value.some((s) => props.myGear?.[s]));
@@ -246,7 +252,7 @@ function totalCost(p: { currency: { id: CurrencyId; name: string }; grade: Grade
 }
 
 const slots = computed(() => affixSlots(props.item));
-/** Possible mods in the item's own language (French game, French lines), whatever the interface. */
+/** Possible mods in the item's own language, whatever the interface. */
 const modText = (english: string) => itemModText(english, props.item.language);
 const possible = computed(() => possibleMods(props.item, data));
 
@@ -689,7 +695,7 @@ onUnmounted(() => headObserver.disconnect());
   <section class="item">
     <!-- Name and base: kept at the top while the overlay scrolls. -->
     <header ref="head" class="item-head">
-      <h2 v-if="item.name">{{ item.name }}</h2>
+      <h2 v-if="item.name">{{ item.nameLabel ?? item.name }}</h2>
       <h2 class="base" :class="{ hint: baseTooltip }" :title="baseTooltip">
         {{ item.baseLabel ?? (item.rarity === "Magic" ? item.baseType : baseLabel(baseName)) }}
       </h2>
@@ -697,8 +703,7 @@ onUnmounted(() => headObserver.disconnect());
     <p class="meta">
       <span v-if="item.rarity === 'Magic' && baseName !== item.baseType">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       <span v-else-if="item.baseLabel && item.rarity === 'Magic'">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
-      {{ item.language === "fr" || language === "fr" ? (item.itemClassLabel ?? item.itemClass) : item.itemClass
-      }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
+      {{ shownItemClass() }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
       <span v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</span>
       <span v-if="item.corrupted" class="warn"> · {{ t("Corrupted") }}</span>
       <span v-if="item.unidentified" class="warn">
@@ -750,7 +755,7 @@ onUnmounted(() => headObserver.disconnect());
     <div v-if="comparing && mine" class="compare">
       <p class="compare-head">
         <span>{{ t("This item") }}</span>
-        <span>{{ t("Mine: {name}", { name: mine.name || mine.baseType }) }}</span>
+        <span>{{ t("Mine: {name}", { name: mine.nameLabel ?? mine.name ?? mine.baseLabel ?? mine.baseType }) }}</span>
       </p>
       <p v-if="score && mineScore" class="compare-row score-row">
         <span class="label">{{ t("Gear score") }}</span>
@@ -894,7 +899,7 @@ onUnmounted(() => headObserver.disconnect());
         <li v-if="rules && editing === index" class="rule-edit">
           <select v-model="editScope" :title="scopeTitle">
             <option value="">{{ t("Every item") }}</option>
-            <option :value="item.itemClass">{{ t("Only {type}", { type: item.itemClassLabel ?? item.itemClass }) }}</option>
+            <option :value="item.itemClass">{{ t("Only {type}", { type: shownItemClass() }) }}</option>
           </select>
           <TierMarks :ranges="editedRule" :tiers="tiers?.length ?? mod.tier ?? 1" @change="setRule" />
         </li>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
+import { resolveChinese } from "./chinese";
 import type { ModData } from "./possible-mods";
 import { DEFAULT_TRADE_OPTIONS, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
@@ -306,6 +307,83 @@ describe("tradeQuery", () => {
   it("opens the search on the trade site for the league", () => {
     const url = tradeUrl(tradeSearch(gloves, data).query, "Conquerors of Wraeclast");
     expect(url.startsWith("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=")).toBe(true);
+  });
+
+  it("normalizes a Traditional Chinese item before searching the international trade site", () => {
+    const gloveClass = Object.entries(data.zh!.itemClasses!).find(([, english]) => english === "Gloves")![0];
+    const baseLabel = Object.entries(data.zh!.bases).find(([, english]) => english === "Utility Wraps")![0];
+    const ChineseItem = [
+      `物品種類: ${gloveClass}`,
+      "稀有度: 稀有",
+      "Vortex Grip",
+      baseLabel,
+      "--------",
+      "物品等級: 71",
+      "--------",
+      '{ 前綴 "Minstrel\'s" (階層：2) — Life, Evasion, Energy Shield }',
+      "增加 37(33到38)% 閃避和能量護盾",
+      "+36 最大生命",
+      '{ 前綴 "Dummy" (階層：3) — Physical, Attack }',
+      "攻擊附加 12(10到15) 至 19(15到20) 物理傷害",
+      '{ 後綴 "of the Kiln" (階層：5) — Fire, Resistance }',
+      "增加 20% 攻擊速度 — 無法變動的值",
+    ].join("\n");
+    const item = resolveChinese(parseItem(ChineseItem)!, data);
+    const found = tradeRows(item, data);
+    const row = (prefix: string) => found.rows.find((r) => r.label.startsWith(prefix));
+    expect(item.baseType).toBe("Utility Wraps");
+    expect(item.itemClass).toBe("Gloves");
+    expect(row("增加 37")?.target).toMatchObject({ kind: "stat", id: expect.stringMatching(/^explicit\.stat_/) });
+    expect(row("增加 37")?.value).toBe(37);
+    expect(row("增加 37")?.range).toEqual([33, 38]);
+    expect(row("攻擊附加")?.target).toEqual({ kind: "stat", id: "explicit.stat_3032590688" });
+    expect(row("攻擊附加")?.value).toBeCloseTo(15.5);
+    expect(row("攻擊附加")?.range).toEqual([12.5, 17.5]);
+    expect(row("增加 20%")?.target).toMatchObject({ kind: "stat", id: expect.stringMatching(/^explicit\.stat_/) });
+    expect(found.unknown).toEqual([]);
+
+    const search = tradeSearch(item, data, { sameBase: true });
+    const query = (search.query as Query).query;
+    expect(search.found.base).toBe("Utility Wraps");
+    expect(query.type).toBe("Utility Wraps");
+    const url = tradeUrl(search.query, "Conquerors of Wraeclast");
+    expect(url.startsWith("https://www.pathofexile.com/trade2/search/poe2/")).toBe(true);
+    expect(url).not.toContain("pathofexile.tw");
+    expect(JSON.parse(decodeURIComponent(url.split("?q=")[1])).query.type).toBe("Utility Wraps");
+  });
+
+  it("searches every trade stat id when one Chinese text stands for different English stats", () => {
+    const ChineseItem = [
+      "物品種類: 手套",
+      "稀有度: 稀有",
+      "Vortex Grip",
+      "實用裹手",
+      "--------",
+      "物品等級: 71",
+      "--------",
+      '{ 後綴 "of Stunning" (階層：2) — Stun }',
+      "增加 20% 暈眩累積",
+    ].join("\n");
+    const item = resolveChinese(parseItem(ChineseItem)!, data);
+    const found = tradeRows(item, data);
+    const row = found.rows.find((candidate) => candidate.label.startsWith("增加 20%"))!;
+    const target = row.target as { kind: "stat"; id: string; alts?: string[] };
+    const ids = [target.id, ...(target.alts ?? [])].sort();
+    expect(ids).toEqual(["explicit.stat_239367161", "explicit.stat_791928121"].sort());
+
+    const query = (tradeQuery(found, { [row.key]: { checked: true, min: 20 } }, DEFAULT_TRADE_OPTIONS, item) as Query).query;
+    const either = (query.stats as { type: string; filters?: { id: string }[] }[]).find((group) => group.type === "count");
+    expect(either?.filters?.map((filter) => filter.id).sort()).toEqual(ids);
+  });
+
+  it("never sends an untranslated Chinese base or unique name to the trade API", () => {
+    const item = resolveChinese(
+      parseItem(["物品種類: 手套", "稀有度: 傳奇", "未知傳奇", "未知基底", "--------", "物品等級: 71"].join("\n"))!,
+      data,
+    );
+    const found = tradeRows(item, data);
+    const query = tradeQuery(found, {}, DEFAULT_TRADE_OPTIONS, item);
+    expect(JSON.stringify(query)).not.toMatch(/[\u3400-\u9fff]/);
   });
 });
 

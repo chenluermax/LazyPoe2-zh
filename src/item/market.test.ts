@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
+import { resolveChinese } from "./chinese";
 import type { ModData } from "./possible-mods";
 import { exchangeOffers, exchangeQuery, exchangeUrl, marketName } from "./market";
 import rareGloves from "./fixtures/rare-gloves.txt?raw";
@@ -36,6 +37,27 @@ describe("market items", () => {
     expect(JSON.parse(decodeURIComponent(url.split("?q=")[1]))).toEqual({
       exchange: { status: { option: "online" }, have: ["exalted", "divine", "chaos"], want: ["liquid-disgust"] },
     });
+  });
+
+  it("normalizes Traditional Chinese currency names for the international exchange", () => {
+    const ChineseItem = [
+      "物品種類: 可堆疊通貨",
+      "稀有度: 通貨",
+      "神聖石",
+      "--------",
+      "堆疊數量: 3/20",
+    ].join("\n");
+    const parsed = parseItem(ChineseItem)!;
+    const item = resolveChinese(parsed, data);
+    expect(item.baseType).toBe("Divine Orb");
+    expect(item.stackSize).toBe(3);
+    expect(marketName(item, data)).toBe("Divine Orb");
+    expect(marketName(parsed, data)).toBe("Divine Orb");
+
+    const url = exchangeUrl("神聖石", data, "Conquerors of Wraeclast")!;
+    expect(url.startsWith("https://www.pathofexile.com/trade2/exchange/poe2/")).toBe(true);
+    expect(url).not.toContain("pathofexile.tw");
+    expect(JSON.parse(decodeURIComponent(url.split("?q=")[1])).exchange.want).toEqual(["divine"]);
   });
 });
 

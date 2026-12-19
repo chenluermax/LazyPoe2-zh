@@ -7,6 +7,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
 import { modData, readItem } from "../mod-data";
 import { frenchModText } from "../item/french";
+import { chineseModText } from "../item/chinese";
 import { activeProfile, withProfile } from "../item/map-check";
 import { DEFAULT_SKIP, NO_RULES, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
 import TierMarks from "./TierMarks.vue";
@@ -24,7 +25,8 @@ const profile = computed(() => activeProfile(check.value));
 const rules = computed<ItemRules>(() => profile.value.items ?? NO_RULES);
 const classes = computed(() => ruleClasses(modData));
 const families = computed(() => ruleFamilies(modData));
-const shown = (text: string) => (language.value === "fr" ? frenchModText(text, modData.fr) : text);
+const shown = (text: string) =>
+  language.value === "fr" ? frenchModText(text, modData.fr) : language.value === "zh" ? chineseModText(text, modData.zh) : text;
 
 const MODES: { id: RuleMode; label: string; help: string }[] = [
   { id: "global", label: "Global", help: "One rule per modifier, for every item." },
@@ -130,7 +132,14 @@ const myGear = computed(() =>
       // Its gear score and verdict, as the overlay shows them (none for uniques).
       const scored = item && settings.value?.itemCheck?.showScore && !scoreSkipped(item, settings.value.itemCheck.scoreSkip) ? itemVerdict(item, modData, rules.value, levels.value) : undefined;
       const inactive = inactiveSlot(slot, settings.value?.itemCheck?.weaponSets, settings.value?.itemCheck?.activeSet);
-      return { slot, name: item?.name || item?.baseType || t("Unknown item"), base: item?.name ? item.baseType : "", rarity: item?.rarity ?? "", scored, inactive };
+      return {
+        slot,
+        name: item?.nameLabel ?? item?.name ?? item?.baseLabel ?? item?.baseType ?? t("Unknown item"),
+        base: item?.name ? item.baseLabel ?? item.baseType : "",
+        rarity: item?.rarity ?? "",
+        scored,
+        inactive,
+      };
     })
     .sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot) || a.slot.localeCompare(b.slot)),
 );

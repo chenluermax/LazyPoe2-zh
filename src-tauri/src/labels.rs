@@ -141,14 +141,15 @@ fn signature(image: &ocr::Image) -> Vec<u8> {
 
 /// Reads one area of the screen again (the labels' lines), only while the game is in front.
 #[tauri::command]
-pub async fn read_region(area: Area) -> Result<RegionRead, String> {
+pub async fn read_region(app: AppHandle, area: Area) -> Result<RegionRead, String> {
+    let language = crate::settings::current(&app).language;
     tauri::async_runtime::spawn_blocking(move || {
         if !win::is_game_focused() {
             return Ok(RegionRead { focused: false, lines: Vec::new() });
         }
         let rect = win::Rect { left: area.x, top: area.y, width: area.width, height: area.height };
         let image = ocr::capture(rect)?;
-        let lines = ocr::read_both(&image, "en", 2, (area.x, area.y))?;
+        let lines = ocr::read_both(&image, &language, 2, (area.x, area.y))?;
         Ok(RegionRead { focused: true, lines })
     })
     .await

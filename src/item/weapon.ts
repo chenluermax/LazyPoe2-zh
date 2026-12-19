@@ -14,16 +14,17 @@ export interface WeaponStats {
 }
 
 const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
-const RANGE = new RegExp(String.raw`(\d+)-(\d+)`, "g");
+const RANGE = new RegExp(String.raw`(${NUMBER})\s*(?:[-–—~～]|到|至)\s*(${NUMBER})`, "g");
 const LINES = {
-  physical: /^(?:Physical Damage|D[ée]g[âa]ts physiques) ?: (.+)$/i,
+  physical: /^(?:Physical Damage|D[ée]g[âa]ts physiques|物理傷害)\s*[:：]\s*(.+)$/i,
   elemental:
-    /^(?:Elemental Damage|Fire Damage|Cold Damage|Lightning Damage|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)) ?: (.+)$/i,
-  chaos: /^(?:Chaos Damage|D[ée]g[âa]ts de chaos) ?: (.+)$/i,
-  attacksPerSecond: new RegExp(String.raw`^(?:Attacks per Second|Attaques par seconde) ?: (${NUMBER})`, "i"),
+    /^(?:Elemental Damage|Fire Damage|Cold Damage|Lightning Damage|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)|元素傷害|火焰傷害|冰冷傷害|閃電傷害)\s*[:：]\s*(.+)$/i,
+  chaos: /^(?:Chaos Damage|D[ée]g[âa]ts de chaos|混沌傷害)\s*[:：]\s*(.+)$/i,
+  attacksPerSecond: new RegExp(String.raw`^(?:Attacks per Second|Attaques par seconde|每秒攻擊次數)\s*[:：]\s*(${NUMBER})`, "i"),
 };
 
-const ranges = (text: string): Range[] => [...text.matchAll(RANGE)].map((m) => [Number(m[1]), Number(m[2])]);
+const ranges = (text: string): Range[] =>
+  [...text.matchAll(RANGE)].map((m) => [Number(m[1].replace(",", ".")), Number(m[2].replace(",", "."))]);
 const sum = (list: Range[]): Range | undefined =>
   list.length ? list.reduce<Range>((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]) : undefined;
 

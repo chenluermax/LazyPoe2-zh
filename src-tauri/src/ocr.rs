@@ -76,9 +76,33 @@ pub fn capture(area: Rect) -> Result<Image, String> {
     Ok(Image { width: w, height: h, pixels })
 }
 
-/// The OCR engine for the game's language ("en", "fr"), else for the user's languages.
+/// OCR language tags for a game language. `None` means use the Windows profile first.
+fn language_tags(language: &str) -> Option<&'static [&'static str]> {
+    let normalized = language.replace('_', "-").to_ascii_lowercase();
+    if normalized == "zh"
+        || normalized == "zh-tw"
+        || normalized == "zh-hant"
+        || normalized == "zh-hant-tw"
+        || normalized == "zh-hk"
+    {
+        Some(&["zh-Hant-TW", "zh-TW", "zh-Hant", "zh-HK"])
+    } else if normalized == "fr" || normalized.starts_with("fr-") {
+        Some(&["fr-FR", "fr"])
+    } else if normalized.is_empty() || normalized == "auto" {
+        None
+    } else {
+        Some(&["en-US", "en-GB", "en"])
+    }
+}
+
+/// The OCR engine for the game's language, else for the user's languages.
 fn engine(language: &str) -> Result<OcrEngine, String> {
-    let tags: &[&str] = if language == "fr" { &["fr-FR", "fr"] } else { &["en-US", "en-GB", "en"] };
+    let tags = language_tags(language).unwrap_or(&["en-US", "en-GB", "en"]);
+    if language_tags(language).is_none()
+        && let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages()
+    {
+        return Ok(engine);
+    }
     for tag in tags {
         if let Ok(lang) = Language::CreateLanguage(&HSTRING::from(*tag))
             && OcrEngine::IsLanguageSupported(&lang).unwrap_or(false)
@@ -87,8 +111,15 @@ fn engine(language: &str) -> Result<OcrEngine, String> {
             return Ok(engine);
         }
     }
-    OcrEngine::TryCreateFromUserProfileLanguages()
-        .map_err(|_| "Windows has no text recognition for your language: add English in Windows' language settings.".to_string())
+    if matches!(language_tags(language), Some(tags) if tags.first() == Some(&"zh-Hant-TW")) {
+        Err("Windows has no Traditional Chinese text recognition. Add Traditional Chinese OCR in Settings > Time & language > Language & region > add 中文(繁體) > Optional features > Optical character recognition.".into())
+    } else if language_tags(language).is_some()
+        && let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages()
+    {
+        Ok(engine)
+    } else {
+        Err("Windows has no text recognition for your language: add English in Windows' language settings.".into())
+    }
 }
 
 /// Reads the text in the image. `scale`: the image is enlarged this many times first (small
@@ -195,6 +226,19 @@ pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn selects_ocr_language_tags() {
+        assert_eq!(super::language_tags("fr"), Some(&["fr-FR", "fr"][..]));
+        assert_eq!(super::language_tags("fr-CA"), Some(&["fr-FR", "fr"][..]));
+        assert_eq!(super::language_tags("zh"), Some(&["zh-Hant-TW", "zh-TW", "zh-Hant", "zh-HK"][..]));
+        assert_eq!(super::language_tags("zh-TW"), super::language_tags("zh_tw"));
+        assert_eq!(super::language_tags("ZH-hAnT-tW"), super::language_tags("zh-HK"));
+        assert_eq!(super::language_tags(""), None);
+        assert_eq!(super::language_tags("auto"), None);
+        assert_eq!(super::language_tags("en"), Some(&["en-US", "en-GB", "en"][..]));
+        assert_eq!(super::language_tags("unknown"), Some(&["en-US", "en-GB", "en"][..]));
+    }
+
     /// Reads a saved screenshot: `OCR_IMAGE=path cargo test ocr -- --ignored --nocapture`.
     #[test]
     #[ignore]

@@ -126,7 +126,7 @@ watch([one, stack, sparkline], layout);
 
 <template>
   <section class="market">
-    <h2>{{ item.name ?? item.baseType }}</h2>
+    <h2>{{ item.nameLabel ?? item.name ?? item.baseLabel ?? item.baseType }}</h2>
     <p class="meta">
       {{ item.itemClassLabel ?? item.itemClass }}<span v-if="item.stackSize"> · {{ t("Stack of {n}", { n: item.stackSize }) }}</span>
     </p>

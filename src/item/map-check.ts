@@ -3,6 +3,7 @@
 
 import type { MapCheck, MapProfile } from "../settings";
 import { statKey } from "./french";
+import { englishStatKey, type ChineseData } from "./chinese";
 import type { ModKind, ParsedItem } from "./parser";
 
 /** Brick: can't run the map with this build. Danger: runnable, but careful. Wanted: worth it. */
@@ -35,22 +36,22 @@ export function markOf(profile: MapProfile, key: string): Mark | undefined {
 }
 
 /** Every modifier line of the item, with its mark (implicits included, as they change the map too). */
-export function mapLines(item: ParsedItem, profile: MapProfile, toEnglish: Record<string, string> = {}): MapLine[] {
+export function mapLines(item: ParsedItem, profile: MapProfile, toEnglish: Record<string, string> = {}, zh?: ChineseData): MapLine[] {
   const out: MapLine[] = [];
   for (const mod of item.mods) {
     for (const text of mod.lines) {
       // A reminder line in brackets ("(Evasive monsters…)"), if the game adds one: not a modifier.
-      if (/^\(.*[a-z]{3}.*\)$/i.test(text.trim()) && !/^\(?[+-]?\d/.test(text.trim())) continue;
+      if (/^[（(].*[）)]$/i.test(text.trim()) && !/^[（(]?[+-]?\d/.test(text.trim()) && (/[a-z]{3}/i.test(text.trim()) || /[\u3400-\u9fff]{2}/.test(text.trim()))) continue;
       // Added by the game: "(implicit)"…, and " — Unscalable Value" on fixed values (Temporal Chains…).
       const bare = text
-        .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
+        .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "")
         .replace(/ \((?:implicit|enchant|desecrated|fractured|rune)\)$/, "");
-      const key = toEnglish[statKey(bare)] ?? statKey(bare);
+      const key = zh ? englishStatKey(bare, zh) : toEnglish[statKey(bare)] ?? statKey(bare);
       out.push({ text: bare, key, kind: mod.kind, mark: markOf(profile, key) });
     }
   }
   for (const text of item.enchants) {
-    const key = toEnglish[statKey(text)] ?? statKey(text);
+    const key = zh ? englishStatKey(text, zh) : toEnglish[statKey(text)] ?? statKey(text);
     out.push({ text, key, kind: "other", mark: markOf(profile, key) });
   }
   return out;
@@ -86,7 +87,7 @@ export function withProfile(check: MapCheck, profile: MapProfile): MapCheck {
 /** "Monster Pack Size: +17%": the waystone's summary lines, without "(augmented)". */
 export function mapSummary(item: ParsedItem): { label: string; value: string }[] {
   return (item.properties ?? [])
-    .map((l) => /^([^:]+):\s*(.+?)(?:\s*\((?:augmented|augmenté)\))?$/.exec(l.trim()))
+    .map((l) => /^([^:：]+)[:：]\s*(.+?)(?:\s*[（(](?:augmented|augmenté|強化|增幅)[）)])?$/.exec(l.trim()))
     .filter((m): m is RegExpExecArray => !!m)
     .map((m) => ({ label: m[1], value: m[2] }));
 }

@@ -157,9 +157,11 @@ struct ScreenReadEvent {
 /// front; nothing is sent to the game. The labels sit right of it, so they aren't read.
 #[tauri::command]
 fn screen_reread(app: AppHandle, area: labels::Area) {
-    if !settings::current(&app).screen_read_follow || !win::is_game_focused() {
+    let current = settings::current(&app);
+    if !current.screen_read_follow || !win::is_game_focused() {
         return;
     }
+    let language = current.language;
     let Some(game) = win::game_client_rect() else { return };
     if READING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
@@ -173,7 +175,7 @@ fn screen_reread(app: AppHandle, area: labels::Area) {
         let bottom = (area.y + area.height).min(game.top + game.height);
         let rect = win::Rect { left, top, width: (right - left).max(1), height: (bottom - top).max(1) };
         let scale = if game.height <= 1600 { 2 } else { 1 };
-        let read = ocr::capture(rect).and_then(|image| ocr::read_both(&image, "en", scale, (left, top)));
+        let read = ocr::capture(rect).and_then(|image| ocr::read_both(&image, &language, scale, (left, top)));
         READING.store(false, std::sync::atomic::Ordering::SeqCst);
         let window = overlay::current_label(&app);
         let lines = read.unwrap_or_default();
@@ -205,6 +207,7 @@ fn screen_read(app: &AppHandle) {
         return;
     };
     overlay::set_anchor(app, overlay::Anchor { cursor: win::cursor_pos(), game, sticky: true, trade: false });
+    let language = settings::current(app).language;
     let app = app.clone();
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
@@ -217,7 +220,7 @@ fn screen_read(app: &AppHandle) {
         overlay::show_after_capture(&hidden);
         // Small game text reads better enlarged: twice up to 1600 px high.
         let scale = if game.height <= 1600 { 2 } else { 1 };
-        let read = image.and_then(|image| ocr::read_both(&image, "en", scale, (game.left, game.top)));
+        let read = image.and_then(|image| ocr::read_both(&image, &language, scale, (game.left, game.top)));
         READING.store(false, std::sync::atomic::Ordering::SeqCst);
         let window = overlay::current_label(&app);
         let event = match read {

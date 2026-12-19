@@ -4,6 +4,7 @@
 export interface Text {
   en: string;
   fr: string;
+  zh?: string;
 }
 
 export interface ReleaseNotes {
@@ -668,7 +669,7 @@ function compare(a: string, b: string): number {
 
 /** The notes of the releases after `lastSeen`, up to `current`, newest first. */
 /** Every release's notes on GitHub, for the older ones. */
-export const RELEASES_URL = "https://github.com/andyanthoine/LazyPoe2/releases";
+export const RELEASES_URL = "https://github.com/chenluermax/LazyPoe2-zh/releases";
 
 /** The last `count` releases up to the running one, newest first. */
 export function recentNotes(current: string, count = 10, notes = RELEASE_NOTES): ReleaseNotes[] {

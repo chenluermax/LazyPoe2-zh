@@ -7,6 +7,7 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { matchNames, type ScreenLine } from "../item/screen-read";
+import { modData } from "../mod-data";
 import { getSettings, type Settings } from "../settings";
 
 interface Label {
@@ -135,7 +136,7 @@ async function check() {
     const read = await invoke<{ focused: boolean; lines: ScreenLine[] }>("read_region", { area: watch });
     away.value = !read.focused;
     if (!read.focused) return;
-    const found = new Set(matchNames(read.lines, names).map((m) => m.name));
+    const found = new Set(matchNames(read.lines, names, modData.zh).map((m) => m.name));
     const still = names.filter((n) => found.has(n)).length;
     // No name found at all: closed. Some of them: maybe hidden for a moment (a tooltip).
     misses = still >= Math.max(1, Math.ceil(names.length / 2)) ? 0 : still === 0 ? 2 : misses + 1;

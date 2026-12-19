@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "data": "node scripts/build-mod-data.mjs"
+    "data": "node scripts/build-mod-data.mjs && node scripts/build-zh-data.mjs",
+    "data:zh": "node scripts/build-zh-data.mjs",
+    "data:zh:check": "node scripts/build-zh-data.mjs --check"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

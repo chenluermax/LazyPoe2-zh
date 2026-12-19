@@ -448,7 +448,7 @@ async function showPriceLabels(lines: ScreenLine[], again = false): Promise<bool
   const units = settings.value?.prices?.enabled ? settings.value.prices.units : [];
   const values = prices.snapshot?.values;
   if (!values || !units.length) return false;
-  const matched = matchNames(lines, Object.keys(values));
+  const matched = matchNames(lines, Object.keys(values), modData.zh);
   if (!matched.length) return false;
   const rewards = unpricedRewards(lines, matched);
   // The list's lines only: not a name read elsewhere on screen (the minimap…).
@@ -508,8 +508,8 @@ async function showPriceLabels(lines: ScreenLine[], again = false): Promise<bool
  */
 async function showTierLabels(lines: ScreenLine[]): Promise<boolean> {
   // The item's tooltip may be on screen too: only the lines under its "Well of Souls" note.
-  const note = lines.find((l) => /well of souls to reveal|puits des [âa]mes pour r[ée]v[ée]ler/i.test(l.text));
-  const found = matchScreen(lines, screenFamilies(item.value ?? lastItem.value, lines, modData)).filter((m) => m.rank && (!note || m.y > note.y));
+  const note = lines.find((l) => /well of souls to reveal|puits des [âa]mes pour r[ée]v[ée]ler|靈魂之井.{0,24}揭示|揭示.{0,24}靈魂之井|灵魂之井/i.test(l.text));
+  const found = matchScreen(lines, screenFamilies(item.value ?? lastItem.value, lines, modData), modData.zh).filter((m) => m.rank && (!note || m.y > note.y));
   if (!found.length) return false;
   const tierCount = (m: (typeof found)[number]) => m.family.allTiers.length || m.family.tiers.length;
   const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = found.map((m) => ({

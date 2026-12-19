@@ -1,18 +1,24 @@
 // Shared by the price check and the market view: how a trade listing's price reads.
 import { CURRENCIES as CRAFT_CURRENCIES } from "./currency";
 import { modData } from "../mod-data";
-import { t } from "../i18n";
+import { gameName, language, t } from "../i18n";
 
 const CURRENCIES: Record<string, string> = {
   divine: "Divine", exalted: "Exalted", chaos: "Chaos", annul: "Annul", regal: "Regal", alch: "Alch", aug: "Aug",
   transmute: "Transmute", vaal: "Vaal", mirror: "Mirror", chance: "Chance", "greater-exalted": "Greater Exalted",
   "perfect-exalted": "Perfect Exalted", "greater-chaos": "Greater Chaos", "perfect-chaos": "Perfect Chaos",
 };
-export const currencyName = (id: string) => CURRENCIES[id] ?? id;
 /** Full game names, for the icons of currencies the crafting list doesn't have. */
 const FULL_NAMES: Record<string, string> = {
   "greater-exalted": "Greater Exalted Orb", "perfect-exalted": "Perfect Exalted Orb",
   "greater-chaos": "Greater Chaos Orb", "perfect-chaos": "Perfect Chaos Orb", mirror: "Mirror of Kalandra",
+};
+export const currencyName = (id: string) => {
+  if (language.value === "zh") {
+    const full = FULL_NAMES[id] ?? CRAFT_CURRENCIES.find((currency) => currency.id === id)?.name;
+    if (full) return gameName(full);
+  }
+  return CURRENCIES[id] ?? id;
 };
 /** The same icons as the currencies to craft with (official CDN). */
 export const currencyIcon = (id: string): string | undefined =>

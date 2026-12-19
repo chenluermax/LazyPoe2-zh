@@ -3,6 +3,7 @@
 // Only a link: the browser runs the search, so LazyPoe2 sends no request to the trade site itself.
 
 import { statKey } from "./french";
+import { chineseBase, chineseNameToEnglish, englishStatKeys } from "./chinese";
 import type { Defences, ParsedItem } from "./parser";
 import { findBaseName, type ModData, type TradeStatIds } from "./possible-mods";
 import { weaponDps } from "./weapon";
@@ -193,8 +194,16 @@ const num = (s: string) => Number(s.replace(",", "."));
  * A minus sign counts ("-13% to Cold Resistance"), but not the dash of "1-3" after a digit.
  */
 function lineValue(line: string): { value?: number; range?: [number, number] } {
-  const found = [...line.matchAll(VALUE)].map((m) => {
-    const afterDigit = /\d/.test(line[(m.index ?? 0) - 1] ?? "");
+  const normalized = line
+    .normalize("NFKC")
+    // The Chinese client may write ranges as "33到38": normalise parenthesised ranges first.
+    .replace(/\(\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:[-–~～到至])\s*([+-]?\d+(?:[.,]\d+)?)\s*\)/g, "($1-$2)")
+    .replace(/(?<!\d)(?<!\d\s)([+-]?)\(\s*(-?\d+(?:[.,]\d+)?)\s*[-–~]\s*(-?\d+(?:[.,]\d+)?)\s*\)/g, (_, sign: string, lo: string, hi: string) => {
+      const average = (num(lo) + num(hi)) / 2;
+      return `${sign}${average}(${lo}-${hi})`;
+    });
+  const found = [...normalized.matchAll(VALUE)].map((m) => {
+    const afterDigit = /\d/.test(normalized[(m.index ?? 0) - 1] ?? "");
     return {
       v: afterDigit ? Math.abs(num(m[1])) : num(m[1]),
       lo: m[2] !== undefined ? num(m[2]) : undefined,
@@ -202,7 +211,7 @@ function lineValue(line: string): { value?: number; range?: [number, number] } {
     };
   });
   if (!found.length) return {};
-  const pick = found.length >= 2 && /\badds\b|ajoute/i.test(line) ? found.slice(0, 2) : found.slice(0, 1);
+  const pick = found.length >= 2 && (/\badds\b|ajoute/i.test(normalized) || /附加/.test(normalized)) ? found.slice(0, 2) : found.slice(0, 1);
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const value = avg(pick.map((f) => f.v));
   const ranged = pick.every((f) => f.lo !== undefined && f.hi !== undefined);
@@ -264,6 +273,27 @@ function statId(english: string, kind: "explicit" | "implicit" | "rune", local: 
   return { id: short ? (short.includes(".") ? short : `${kind}.stat_${short}`) : undefined, sign, ...(alts ? { alts } : {}) };
 }
 
+/** The trade stat of a line: a Chinese line may stand for several English stats, so search all of their ids as one. */
+function resolveStat(
+  candidates: string[],
+  kind: "explicit" | "implicit" | "rune",
+  localStat: (english: string) => boolean,
+  data: ModData,
+): { english: string; id?: string; sign: number; alts?: string[] } {
+  const resolved = candidates.map((english) => ({ english, ...statId(english, kind, localStat(english), data) }));
+  const chosen = resolved.find((r) => r.id) ?? resolved[0];
+  if (!chosen) return { english: candidates[0], sign: 1 };
+  const altSet = new Set<string>();
+  for (const r of resolved) {
+    if (r.sign !== chosen.sign) continue;
+    if (r !== chosen && r.id) altSet.add(r.id);
+    for (const alt of r.alts ?? []) altSet.add(alt);
+  }
+  if (chosen.id) altSet.delete(chosen.id);
+  const alts = altSet.size ? [...altSet] : undefined;
+  return { english: chosen.english, id: chosen.id, sign: chosen.sign, ...(alts ? { alts } : {}) };
+}
+
 const DEFENCES: { key: keyof Defences; filter: string; label: string; word: RegExp }[] = [
   { key: "armour", filter: "ar", label: "Armour", word: /\barmour\b/ },
   { key: "evasion", filter: "ev", label: "Evasion Rating", word: /\bevasion\b/ },
@@ -275,10 +305,14 @@ const ATTRIBUTES = ["strength", "dexterity", "intelligence"] as const;
 
 /** A base the trade site knows in a magic item's name line ("Prospero's Coin - Kelari's Malediction"). */
 function tradeBaseName(nameLine: string, data: ModData): string | undefined {
+  const chinese = data.zh ? chineseBase(nameLine, data.zh) ?? chineseNameToEnglish(nameLine, data.zh) : undefined;
+  if (chinese) return chinese;
   let best: string | undefined;
   for (const b of data.tradeBases ?? []) if (nameLine.includes(b) && (!best || b.length > best.length)) best = b;
   return best;
 }
+
+const hasCjk = (text: string) => /[\u3400-\u9fff]/.test(text);
 
 /** The pseudo totals (trade site) an English stat key counts in, with how much of its value. */
 function pseudoTargets(english: string, local: boolean): { id: string; label: string; times?: number }[] {
@@ -324,6 +358,13 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     (tags.includes("shield") && /\bblock chance\b/.test(english));
   const unique = item.rarity === "Unique";
   const unknown: string[] = [];
+  const englishOf = (text: string): string[] => {
+    if (data.zh) {
+      const chinese = englishStatKeys(text, data.zh);
+      if (chinese.length) return chinese;
+    }
+    return [data.fr?.toEnglish[statKey(text)] ?? statKey(text)];
+  };
 
   // Every stat line; the same stat on several modifiers (a hybrid and a pure one) is one row.
   const lines: StatLine[] = [];
@@ -334,10 +375,9 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     mod.lines.forEach((line, l) => {
       // "(implicit)", "(rune)"…, and " — Unscalable Value" (a unique's fixed line): added by the game.
       const bare = line
-        .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
+        .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "")
         .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
-      const english = data.fr?.toEnglish[statKey(bare)] ?? statKey(bare);
-      const { id, sign, alts } = statId(english, group === "implicit" ? "implicit" : "explicit", localStat(english), data);
+      const { english, id, sign, alts } = resolveStat(englishOf(bare), group === "implicit" ? "implicit" : "explicit", localStat, data);
       const { value, range } = lineValue(line);
       if (!id) unknown.push(line);
       const same = id ? lines.find((x) => x.id === id && x.group === group) : undefined;
@@ -346,6 +386,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
         same.line += ` + ${line}`;
         same.range = same.range && range ? [same.range[0] + range[0], same.range[1] + range[1]] : undefined;
         same.tier = Math.min(same.tier ?? 99, mod.tier ?? 99);
+        if (alts?.length) same.alts = [...new Set([...(same.alts ?? []), ...alts])].filter((alt) => alt !== same.id);
         return;
       }
       lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, reduced: sign < 0 });
@@ -355,11 +396,11 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // Granted skills (their level) and socketed runes: shown with the modifiers, searched if ticked.
   const extra = (group: "skill" | "rune", list: string[] | undefined, kind: "explicit" | "rune") =>
     (list ?? []).forEach((line, l) => {
-      const english = data.fr?.toEnglish[statKey(line)] ?? statKey(line);
-      const { id, sign } = statId(english, kind, localStat(english), data);
+      const bare = line.replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "");
+      const { english, id, sign, alts } = resolveStat(englishOf(bare), kind, localStat, data);
       const { value } = lineValue(line);
       if (!id) return unknown.push(line);
-      lines.push({ key: `${group}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined });
+      lines.push({ key: `${group}${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined });
     });
   extra("skill", item.grantedSkills, "explicit");
   extra("rune", item.runes, "rune");
@@ -566,8 +607,9 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
       ...(Object.keys(equipment).length ? { equipment_filters: { filters: equipment } } : {}),
     },
   };
-  if (!byCategory) query.type = found.base;
-  if (found.unique && item.name) query.name = item.name;
+  // A Chinese name with no English mapping is left out rather than sent to the trade API as is.
+  if (!byCategory && found.base && !hasCjk(found.base)) query.type = found.base;
+  if (found.unique && item.name && !hasCjk(item.name)) query.name = item.name;
   return { query, sort: { price: "asc" } };
 }
 

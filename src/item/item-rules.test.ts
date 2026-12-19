@@ -126,6 +126,13 @@ describe("gear score", () => {
     expect(listingScore(sections, "Gloves", rules)).toBe(98);
     expect(listingScore([{ kind: "implicit", lines: [{ text: "+20% to Fire Resistance", tier: "S2" }] }], "Gloves", rules)).toBe(0);
   });
+
+  it("matches a Traditional Chinese listing line to its English item rule", () => {
+    const rules = { mode: "global" as const, rules: [{ type: "#% increased attack speed", itemClass: "", score: 10 }] };
+    const sections = [{ kind: "explicit", lines: [{ text: "增加 20% 攻擊速度", tier: "P2" }] }];
+    expect(ruleKey("增加 20% 攻擊速度", data.zh)).toBe("#% increased attack speed");
+    expect(listingScore(sections, "Gloves", rules, data.zh)).toBe(9);
+  });
 });
 
 describe("item types left out of the gear score", () => {

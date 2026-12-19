@@ -83,7 +83,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBQzlCNDU1QzkxNTM0NzEKUldSeE5CWEpWYlRKbWt5d2dLSmVHZUNqcTZkV25wVTRjYkVjRjFWbUQ0TzZHVGg2KzIrblI1TnoK",
       "endpoints": [
-        "https://github.com/andyanthoine/LazyPoe2/releases/latest/download/latest.json"
+        "https://github.com/chenluermax/LazyPoe2-zh/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
