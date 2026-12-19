@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import modData from "../data/mod-data.json";
 import crossbow from "./fixtures/rare-crossbow.txt?raw";
 import sword from "./fixtures/magic-sword.txt?raw";
 import gloves from "./fixtures/rare-gloves.txt?raw";
+import { resolveChinese } from "./chinese";
 import { parseItem } from "./parser";
-import { weaponDps } from "./weapon";
+import { addedElemental } from "./trade";
+import type { ModData } from "./possible-mods";
+import { elementalDps, weaponDps } from "./weapon";
 
 describe("weapon DPS", () => {
   it("adds up physical and elemental hits times attack speed", () => {
@@ -57,6 +61,48 @@ describe("weapon DPS", () => {
     expect(dps.physical).toBeCloseTo(109.275);
     expect(dps.elemental).toBeCloseTo(44.95);
     expect(dps.total).toBeCloseTo(154.225);
+  });
+
+  it("names each Traditional Chinese elemental line and uses its DPS", () => {
+    const zh = [
+      "物品種類: 單手劍",
+      "稀有度: 稀有",
+      "測試",
+      "短劍",
+      "--------",
+      "物理傷害: 10到20",
+      "火焰傷害: 10到20",
+      "冰冷傷害: 10到10",
+      "閃電傷害: 20到40",
+      "每秒攻擊次數: 2.0",
+      "--------",
+      "物品等級: 1",
+    ].join("\n");
+    const item = parseItem(zh)!;
+    expect(item.weapon?.elements).toEqual(["fire", "cold", "lightning"]);
+    const dps = elementalDps(item, {})!;
+    expect(dps.fire).toBeCloseTo(30);
+    expect(dps.cold).toBeCloseTo(20);
+    expect(dps.lightning).toBeCloseTo(60);
+    expect(weaponDps(item)?.elemental).toBeCloseTo(110);
+  });
+
+  it("reads Traditional Chinese added elemental damage lines", () => {
+    const item = resolveChinese(
+      parseItem(
+        [
+          "物品種類: 單手劍",
+          "稀有度: 稀有",
+          "測試",
+          "短劍",
+          "--------",
+          "{ 前綴 \"Flame\" (階層：1) — Fire, Attack }",
+          "附加 10 至 20 火焰傷害",
+        ].join("\n"),
+      )!,
+      modData as unknown as ModData,
+    );
+    expect(addedElemental(item, modData as unknown as ModData)).toEqual({ fire: [10, 20] });
   });
 
   it("is absent for armour", () => {

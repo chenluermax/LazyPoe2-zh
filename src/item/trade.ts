@@ -6,7 +6,7 @@ import { statKey } from "./french";
 import { chineseBase, chineseNameToEnglish, englishStatKeys } from "./chinese";
 import type { Defences, ParsedItem } from "./parser";
 import { findBaseName, type ModData, type TradeStatIds } from "./possible-mods";
-import { weaponDps } from "./weapon";
+import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
 import type { SaleType } from "../settings";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
@@ -140,6 +140,8 @@ export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | 
 
 /** One thing the search can ask for. */
 export interface TradeRow {
+  /** Original copied lines, including contributions merged into this row. */
+  sourceKeys?: string[];
   key: string;
   group: RowGroup;
   /** What is shown: the modifier line as copied, or a total ("Evasion Rating", "total maximum Life"). */
@@ -234,6 +236,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 // --- Rows ------------------------------------------------------------------------------------
 
 interface StatLine {
+  sourceKeys?: string[];
   key: string;
   line: string;
   english: string;
@@ -280,7 +283,10 @@ function resolveStat(
   localStat: (english: string) => boolean,
   data: ModData,
 ): { english: string; id?: string; sign: number; alts?: string[] } {
-  const resolved = candidates.map((english) => ({ english, ...statId(english, kind, localStat(english), data) }));
+  const resolved = candidates.map((english) => ({
+    english,
+    ...statId(english, /^allocates /.test(english) ? "explicit" : kind, localStat(english), data),
+  }));
   const chosen = resolved.find((r) => r.id) ?? resolved[0];
   if (!chosen) return { english: candidates[0], sign: 1 };
   const altSet = new Set<string>();
@@ -300,7 +306,6 @@ const DEFENCES: { key: keyof Defences; filter: string; label: string; word: RegE
   { key: "energyShield", filter: "es", label: "Energy Shield", word: /\benergy shield\b/ },
 ];
 
-const ELEMENTS = ["fire", "cold", "lightning"] as const;
 const ATTRIBUTES = ["strength", "dexterity", "intelligence"] as const;
 
 /** A base the trade site knows in a magic item's name line ("Prospero's Coin - Kelari's Malediction"). */
@@ -343,6 +348,44 @@ function pseudoTargets(english: string, local: boolean): { id: string; label: st
   return out;
 }
 
+export const RESISTANCES = [...ELEMENTS, "chaos"] as const;
+export type Resistance = (typeof RESISTANCES)[number];
+
+/** A line's stats in English, without its numbers nor what the game adds after it ("(rune)"…). */
+function englishStats(line: string, data: ModData): string[] {
+  const bare = line
+    .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "")
+    .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
+  if (data.zh) {
+    const chinese = englishStatKeys(bare, data.zh);
+    if (chinese.length) return chinese;
+  }
+  return [(data.fr?.toEnglish[statKey(bare)] ?? statKey(bare)).replace(/\u2019/g, "'")];
+}
+
+/** The elemental hits an item's lines add ("Adds 9 to 15 Fire Damage"), summed by element. */
+export function addedElemental(item: ParsedItem, data: ModData): Partial<Record<Element, Range>> {
+  const out: Partial<Record<Element, Range>> = {};
+  for (const line of [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants]) {
+    const element = englishStats(line, data)
+      .map((english) => /^adds # to # (fire|cold|lightning) damage$/.exec(english)?.[1] as Element | undefined)
+      .find(Boolean);
+    // The values, without their ranges: "Adds 9(5-9) to 9(9-15) Fire Damage".
+    const [low, high] = (line.normalize("NFKC").replace(/[（(][^）)]*[）)]/g, "").match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) =>
+      Number(n.replace(",", ".")),
+    );
+    if (element && high !== undefined) out[element] = [(out[element]?.[0] ?? 0) + low, (out[element]?.[1] ?? 0) + high];
+  }
+  return out;
+}
+
+/** The resistances a line gives ("all Elemental Resistances": the three elements), none for any other line. */
+export function lineResistances(line: string, data: ModData): { resistance: Resistance; value: number }[] {
+  const ids = [...new Set(englishStats(line, data).flatMap((english) => pseudoTargets(english, false).map((p) => p.id)))];
+  const value = lineValue(line).value ?? 0;
+  return RESISTANCES.filter((r) => ids.includes(`pseudo.pseudo_total_${r}_resistance`)).map((resistance) => ({ resistance, value }));
+}
+
 /** The item as rows to tick, nothing ticked yet (see `preTick`). */
 export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   const base = findBaseName(item, data) ?? tradeBaseName(item.baseType, data) ?? item.baseType;
@@ -363,7 +406,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       const chinese = englishStatKeys(text, data.zh);
       if (chinese.length) return chinese;
     }
-    return [data.fr?.toEnglish[statKey(text)] ?? statKey(text)];
+    return [(data.fr?.toEnglish[statKey(text)] ?? statKey(text)).replace(/\u2019/g, "'")];
   };
 
   // Every stat line; the same stat on several modifiers (a hybrid and a pure one) is one row.
@@ -382,6 +425,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       if (!id) unknown.push(line);
       const same = id ? lines.find((x) => x.id === id && x.group === group) : undefined;
       if (same && value !== undefined) {
+        same.sourceKeys = [...(same.sourceKeys ?? [same.key]), `m${m}l${l}`];
         same.value = round(same.value + value * sign);
         same.line += ` + ${line}`;
         same.range = same.range && range ? [same.range[0] + range[0], same.range[1] + range[1]] : undefined;
@@ -394,22 +438,26 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   });
 
   // Granted skills (their level) and socketed runes: shown with the modifiers, searched if ticked.
-  const extra = (group: "skill" | "rune", list: string[] | undefined, kind: "explicit" | "rune") =>
+  // Keys: the line's place in its own list (compare-effects.ts finds the lines again with them).
+  const extra = (prefix: string, group: "skill" | "rune", list: string[] | undefined, kind: "explicit" | "rune") =>
     (list ?? []).forEach((line, l) => {
       const bare = line.replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "");
       const { english, id, sign, alts } = resolveStat(englishOf(bare), kind, localStat, data);
       const { value } = lineValue(line);
       if (!id) return unknown.push(line);
-      lines.push({ key: `${group}${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined });
+      lines.push({ key: `${prefix}${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined });
     });
-  extra("skill", item.grantedSkills, "explicit");
-  extra("rune", item.runes, "rune");
+  // Allocations use the official explicit stat with a discrete option, never an invented ID.
+  extra("alloc", "skill", item.allocations, "explicit");
+  extra("skill", "skill", item.grantedSkills, "explicit");
+  extra("rune", "rune", item.runes, "rune");
 
   const rows: TradeRow[] = [];
   const modRows: TradeRow[] = lines
     .filter((x) => x.id)
     .map((x) => ({
       key: x.key,
+      sourceKeys: x.sourceKeys ?? [x.key],
       group: x.group,
       label: x.line,
       target: { kind: "stat", id: x.id!, ...(x.alts ? { alts: x.alts } : {}) },
@@ -552,6 +600,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         checked = totalTicked(r, (part) => isMod(part) && wanted(part));
       } else if (isMod(r)) {
         checked = ownRow(r) && wanted(r);
+      } else if (r.group === "skill" && r.target.id.includes("|")) {
+        checked = true;
       } else if (r.group === "implicit") {
         // With any base of its kind, the implicit tells items apart (Immune to Bleeding…).
         checked = ownRow(r) && !options.sameBase;
@@ -589,7 +639,10 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
     else if (r.target.alts)
       either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => ({ id, value, disabled: false })) });
-    else filters.push({ id: r.target.id, value, disabled: false });
+    else {
+      const [id, option] = r.target.id.split("|");
+      filters.push({ id, value: option === undefined ? value : { option: Number(option) }, disabled: false });
+    }
   }
   const byCategory = !found.unique && !options.sameBase && !!found.category;
   const rarity = found.unique ? "unique" : options.rarity && options.rarity !== "any" ? options.rarity : "nonunique";

@@ -110,6 +110,22 @@ const FR: Record<string, string> = {
   "Save this item as the one you wear in this slot, to compare others with it.": "Enregistrer cet objet comme celui que vous portez à cet emplacement, pour y comparer les autres.",
   "This item": "Cet objet",
   "Mine: {name}": "Le mien : {name}",
+  Gains: "Gains",
+  Losses: "Pertes",
+  Changes: "Changements",
+  "(was {value})": "(le mien : {value})",
+  "Changes show This item − Mine, not whether an effect is better. No character DPS or recovery is inferred.":
+    "Les changements indiquent la différence Cet objet − Le mien, sans dire si un effet est meilleur. Aucun DPS ni aucune récupération du personnage n'en est déduit.",
+  "Fire is an elemental damage type.": "Le feu est un type de dégâts élémentaires.",
+  "Cold is an elemental damage type.": "Le froid est un type de dégâts élémentaires.",
+  "Lightning is an elemental damage type.": "La foudre est un type de dégâts élémentaires.",
+  "Choose which sections appear in Options.": "Choisissez les rubriques affichées dans les options.",
+  "Customize sections": "Personnaliser les rubriques",
+  "Show all sections": "Afficher toutes les rubriques",
+  "Check a section to show it; uncheck it to hide it. Hidden sections keep their settings, features and shortcuts active.":
+    "Cochez une rubrique pour l'afficher, décochez-la pour la masquer. Les réglages, fonctions et raccourcis des rubriques masquées restent actifs.",
+  "Use Show all sections to make every section visible again.":
+    "Utilisez « Afficher toutes les rubriques » pour les rendre toutes visibles à nouveau.",
   "Nothing to compare on these two items.": "Rien à comparer sur ces deux objets.",
   "Gear score points of this tier": "Points de score d'équipement de ce tier",
   "Gear score of this listing, by your item check points": "Score d'équipement de cette annonce, selon vos points du contrôle d'objet",
@@ -349,6 +365,7 @@ const FR: Record<string, string> = {
 
   // ---- Options: about
   About: "À propos",
+  "What's new": "Nouveautés",
   " · free and open source (GPL-3.0) · it only reads the clipboard, Client.txt and public APIs":
     " · gratuit et open source (GPL-3.0) · ne lit que le presse-papiers, Client.txt et des API publiques",
   "Checking…": "Vérification…",
@@ -649,8 +666,8 @@ const FR: Record<string, string> = {
   "Prices shown in the overlay": "Prix affichés dans l'overlay",
   "The 10 cheapest (recommended)": "Les 10 moins chers (recommandé)",
   "The 20 cheapest": "Les 20 moins chers",
-  "Each price check is one search on the trade site, plus one request per 10 prices. The site limits how many it accepts: LazyPoe2 keeps within its limits and says when to wait. For more, open the search on the trade site.":
-    "Chaque price check fait une recherche sur le site d'échange, plus une requête par tranche de 10 prix. Le site limite le nombre de requêtes acceptées : LazyPoe2 reste dans ces limites et indique quand attendre. Pour en voir plus, ouvrez la recherche sur le site d'échange.",
+  "Each price check is one search on the trade site, plus one request per 10 prices. The trade site limits how many requests it accepts: when it does, LazyPoe2 says how long to wait. For more, open the search on the trade site.":
+    "Chaque price check fait une recherche sur le site d'échange, plus une requête par tranche de 10 prix. Le site d'échange limite le nombre de requêtes acceptées : s'il demande d'attendre, LazyPoe2 indique combien de temps. Pour en voir plus, ouvrez la recherche sur le site d'échange.",
   "The trade site limits searches: try again in {secs} s.": "Le site d'échange limite les recherches : réessayez dans {secs} s.",
   "Prices unavailable: {error}": "Prix indisponibles : {error}",
   "Searching…": "Recherche…",
@@ -696,6 +713,9 @@ const FR: Record<string, string> = {
   "Not on the trade site:": "Absent du site d'échange :",
   "Physical DPS": "DPS physique",
   "Elemental DPS": "DPS élémentaire",
+  "Fire DPS": "DPS de feu",
+  "Cold DPS": "DPS de froid",
+  "Lightning DPS": "DPS de foudre",
   "Total DPS": "DPS total",
   Armour: "Armure",
   "Evasion Rating": "Évasion",
@@ -704,6 +724,10 @@ const FR: Record<string, string> = {
   "total maximum Mana": "Mana maximal total",
   "total maximum Energy Shield": "Bouclier d'énergie maximal total",
   "total Elemental Resistance": "Résistance élémentaire totale",
+  "Fire Resistance": "Résistance au feu",
+  "Cold Resistance": "Résistance au froid",
+  "Lightning Resistance": "Résistance à la foudre",
+  "Chaos Resistance": "Résistance au chaos",
   "total to Fire Resistance": "Résistance au feu totale",
   "total to Cold Resistance": "Résistance au froid totale",
   "total to Lightning Resistance": "Résistance à la foudre totale",

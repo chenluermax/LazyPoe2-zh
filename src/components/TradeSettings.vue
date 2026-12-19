@@ -32,9 +32,8 @@ function setAlways(kind: AlwaysTick, on: boolean) {
 
 async function update(change: Partial<Settings["trade"]>) {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, trade: { ...trade(), ...change } };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = { ...settings.value, trade: { ...trade(), ...change } };
+  await saveSettings({ trade: change });
 }
 
 /** From / to: kept in order (from T4 to T2 becomes T2 to T4). */
@@ -104,7 +103,7 @@ onUnmounted(() => unlisten?.());
         <option :value="20">{{ t("The 20 cheapest") }}</option>
       </select>
     </div>
-    <p class="help">{{ t("Each price check is one search on the trade site, plus one request per 10 prices. The site limits how many it accepts: LazyPoe2 keeps within its limits and says when to wait. For more, open the search on the trade site.") }}</p>
+    <p class="help">{{ t("Each price check is one search on the trade site, plus one request per 10 prices. The trade site limits how many requests it accepts: when it does, LazyPoe2 says how long to wait. For more, open the search on the trade site.") }}</p>
 
     <p class="name next">{{ t("Rows ticked at first") }}</p>
     <label class="check">
