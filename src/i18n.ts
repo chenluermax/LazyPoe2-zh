@@ -950,6 +950,56 @@ const FR: Record<string, string> = {
     "Retire d'abord un {side} aléatoire : la famille retirée peut revenir aussi.",
   modifier: "modificateur",
   "No modifier of level {level}+ can roll on this item.": "Aucun modificateur de niveau {level}+ ne peut apparaître sur cet objet.",
+  "Quality, sockets and augments — simulated effects and limits": "Qualité, châsses et augmentations — effets et limites simulés",
+  "Definitions include legacy items; availability depends on your league. A missing price does not establish removal.":
+    "Les définitions incluent des objets hérités ; leur disponibilité dépend de votre ligue. Un prix manquant ne prouve pas qu'ils ont été retirés.",
+  "Crafting material": "Matériau d'artisanat",
+  "Item skill levels and bases": "Niveaux de compétence d'objet et bases",
+  "Kalguuran gem levels": "Niveaux de gemmes kalguuriennes",
+  "Specialised and destructive previews": "Aperçus spécialisés et destructifs",
+  "Gem sockets and quality": "Châsses et qualité des gemmes",
+  "Vaal quality infusers": "Infuseurs de qualité Vaal",
+  "Sockets and tablets": "Châsses et tablettes",
+  Catalysts: "Catalyseurs",
+  Augments: "Augmentations",
+  "Simulation assumptions — never read from the game": "Hypothèses de simulation — jamais lues depuis le jeu",
+  "Socket limit": "Limite de châsses",
+  "Empty sockets": "Châsses vides",
+  "Assume item restrictions and character-wide augment limits allow this insertion":
+    "Supposer que les restrictions de l'objet et les limites d'augmentation du personnage autorisent cette insertion",
+  "Assume the required Anvil recipe is unlocked": "Supposer que la recette d'enclume requise est débloquée",
+  "These inputs only change the preview. They do not change your item or send an action to the game.":
+    "Ces saisies ne modifient que l'aperçu. Elles ne changent pas votre objet et n'envoient aucune action au jeu.",
+  Eligible: "Éligible",
+  "Not eligible": "Non éligible",
+  "Conditional: required state is not in this copy": "Conditionnel : l'état requis n'est pas dans cette copie",
+  "Recipe: {recipe}": "Recette : {recipe}",
+  "Total per use: {cost}": "Total par utilisation : {cost}",
+  "unavailable — price missing": "indisponible — prix manquant",
+  "The previous catalyst quality type is replaced; it is not stacked.":
+    "Le type de qualité de catalyseur précédent est remplacé ; il n'est pas cumulé.",
+  "Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.":
+    "Les récompenses de gemmes de compétence/de soutien nommées peuvent n'avoir aucun prix d'économie poe.ninja. Leur niveau, qualité et châsses influent sur les prix du trade. Copiez la gemme obtenue et utilisez Recherche de prix pour une recherche de trade correspondante ; aucune recherche de trade n'est envoyée automatiquement pour les lignes de récompense OCR.",
+  "Screen reading requires a manual key press each time. Automatic page tracking is unavailable. Press the screen-read shortcut again to update labels.":
+    "La lecture d'écran demande un appui manuel sur la touche à chaque fois. Le suivi automatique des pages est indisponible. Appuyez de nouveau sur le raccourci de lecture d'écran pour actualiser les étiquettes.",
+  "This listing has no travel ticket. Open it on the official trade site.":
+    "Cette annonce n'a pas de billet de voyage. Ouvrez-la sur le site de trade officiel.",
+  "Payment currency filters apply to this search. Change them, then press Search prices.":
+    "Les filtres de devise de paiement s'appliquent à cette recherche. Modifiez-les, puis cliquez sur Chercher les prix.",
+  "Listing currency filters — this search only": "Filtres de devise des annonces — cette recherche uniquement",
+  "Only listings priced in": "Uniquement les annonces au prix en",
+  "Any currency": "N'importe quelle devise",
+  "Exalted or Divine": "Exalted ou Divine",
+  "Hide these currencies from fetched listings:": "Masquer ces devises des annonces récupérées :",
+  "Exclusions are local. At most three batches of ten IDs are fetched per search, respecting trade cooldowns. Results can be partial; excluded offers may fill those batches. The official-site link applies the server currency choice only.":
+    "Les exclusions sont locales. Au plus trois lots de dix identifiants sont récupérés par recherche, en respectant les délais du trade. Les résultats peuvent être partiels ; les offres exclues peuvent remplir ces lots. Le lien vers le site officiel n'applique que le choix de devise du serveur.",
+  "{n} fetched listings had no usable price and were omitted.":
+    "{n} annonces récupérées n'avaient aucun prix exploitable et ont été omises.",
+  "{shown} shown · {hidden} currency-excluded · {fetched} IDs fetched. Filtered market total unavailable; bounded results may be partial.":
+    "{shown} affichées · {hidden} exclues par devise · {fetched} identifiants récupérés. Total du marché filtré indisponible ; les résultats bornés peuvent être partiels.",
+  "Settings could not be saved. Please try again.": "Les réglages n'ont pas pu être enregistrés. Veuillez réessayer.",
+  "Settings could not be saved or reloaded. Reopen Options to check the saved values.":
+    "Les réglages n'ont pas pu être enregistrés ou rechargés. Rouvrez Options pour vérifier les valeurs enregistrées.",
 };
 
 type Translate = Record<string, string>;

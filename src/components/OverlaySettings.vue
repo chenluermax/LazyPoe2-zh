@@ -27,11 +27,11 @@ function save(changes: Changes<Settings>, delay = 0) {
     saveSettings(sent).then((confirmed) => {
       if (mine === revision) { settings.value = confirmed; saveError.value = ""; }
     }).catch(async () => {
-      saveError.value = "Settings could not be saved. Please try again.";
+      saveError.value = t("Settings could not be saved. Please try again.");
       try {
         const confirmed = await getSettings();
         if (mine === revision) settings.value = confirmed;
-      } catch { saveError.value = "Settings could not be saved or reloaded. Reopen Options to check the saved values."; }
+      } catch { saveError.value = t("Settings could not be saved or reloaded. Reopen Options to check the saved values."); }
     });
   }, delay);
 }

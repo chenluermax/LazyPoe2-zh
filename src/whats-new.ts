@@ -21,93 +21,110 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
   {
     version: "0.3.28",
     kind: "features",
-    title: { en: "Crafting previews, currency filters, a steadier overlay", fr: "Aperçus d'artisanat, filtres de devises, un overlay plus stable" },
+    title: { en: "Crafting previews, currency filters, a steadier overlay", fr: "Aperçus d'artisanat, filtres de devises, un overlay plus stable", zh: "製作預覽、通貨篩選，更穩定的覆蓋層" },
     sections: [
       {
-        heading: { en: "New", fr: "Nouveau" },
+        heading: { en: "New", fr: "Nouveau", zh: "新增" },
         items: [
           {
             en: "Crafting previews for alloys, liquid emotions, quality currencies, catalysts, sockets, augments, Flux and Runeforging, with their limits. Random results are never invented. Part of these new panels is in English only for now.",
             fr: "Aperçus d'artisanat pour les alliages, émotions liquides, devises de qualité, catalyseurs, châsses, augmentations, Flux et Runeforging, avec leurs limites. Les résultats aléatoires ne sont jamais inventés. Une partie de ces nouveaux panneaux est en anglais pour l'instant.",
+            zh: "為合金、液態情感、品質通貨、催化劑、插槽、增幅、熔劑與符文鍛造提供製作預覽及其限制。絕不虛構隨機結果。部分新增面板目前僅提供英文。",
           },
           {
             en: "Price check: choose the currency of the listings, or hide some currencies (Chance, for example).",
             fr: "Recherche de prix : choisissez la devise des annonces, ou masquez certaines devises (Chance, par exemple).",
+            zh: "查價：可選擇刊登資訊使用的通貨，或隱藏部分通貨（例如機會石）。",
           },
           {
             en: "Skill and support gems: a copied gem is searched as a gem, and a gem reward without a reliable price says so instead of showing a Rune's price.",
             fr: "Gemmes de compétence et de soutien : une gemme copiée est cherchée comme une gemme, et une récompense en gemme sans prix fiable l'indique au lieu d'afficher le prix d'une Rune.",
+            zh: "技能與輔助寶石：複製的寶石會以寶石進行搜尋；沒有可靠價格的寶石獎勵會如實說明，而不會顯示符文的價格。",
           },
         ],
       },
       {
-        heading: { en: "Fixes", fr: "Corrections" },
+        heading: { en: "Fixes", fr: "Corrections", zh: "修正" },
         items: [
           {
             en: "The overlay closes when the game does, and can no longer come back late: this addresses the flickering or black screen.",
             fr: "L'overlay se ferme avec le jeu et ne peut plus réapparaître en retard : ceci traite le clignotement ou l'écran noir.",
+            zh: "覆蓋層會在遊戲關閉時一併關閉，且不再延遲重新出現：這解決了畫面閃爍或黑屏的問題。",
           },
           {
             en: "Screen-read price labels go away when the page changes or the game loses focus. Reading again by itself is removed: press the shortcut for each read.",
             fr: "Les étiquettes de prix de la lecture d'écran disparaissent quand la page change ou que le jeu perd le focus. La relecture automatique est retirée : appuyez sur le raccourci à chaque lecture.",
+            zh: "螢幕讀取價格標籤會在頁面切換或遊戲失去焦點時消失。已移除自動重新讀取：每次讀取都需按下快捷鍵。",
           },
           {
             en: "The main window closes when you click outside it or return to the game, and stays out of the taskbar (the notification-area icon remains).",
             fr: "La fenêtre principale se ferme quand vous cliquez en dehors ou revenez au jeu, et n'apparaît plus dans la barre des tâches (l'icône de la zone de notification reste).",
+            zh: "主視窗在點擊其外部或返回遊戲時會關閉，且不再顯示於工作列（通知區域圖示仍會保留）。",
           },
           {
             en: "Currency exchange: the offers returned are sorted by their real unit cost.",
             fr: "Échange de devises : les offres reçues sont triées selon leur coût unitaire réel.",
+            zh: "通貨交換：回傳的報價會依實際單位成本排序。",
           },
           {
             en: "Instant Buyout listings are recognised correctly.",
             fr: "Les annonces en achat immédiat sont correctement reconnues.",
+            zh: "正確辨識即時買斷刊登資訊。",
           },
           {
             en: "A missing price no longer counts as zero or hides the total, and prices from another league are no longer kept.",
             fr: "Un prix manquant ne compte plus pour zéro et ne masque plus le total, et les prix d'une autre ligue ne sont plus conservés.",
+            zh: "缺少價格不再被計為零或隱藏總計，也不再保留其他聯盟的價格。",
           },
           {
             en: "Discontinued omens are no longer offered for new crafts.",
             fr: "Les présages retirés du jeu ne sont plus proposés pour les nouveaux artisanats.",
+            zh: "已停用的預兆不再提供用於新的製作。",
           },
           {
             en: "A setting that can't be saved shows an error.",
             fr: "Un réglage qui ne peut pas être enregistré affiche une erreur.",
+            zh: "無法儲存的設定會顯示錯誤訊息。",
           },
         ],
       },
       {
-        heading: { en: "A note from the developer", fr: "Un mot du développeur" },
+        heading: { en: "A note from the developer", fr: "Un mot du développeur", zh: "開發者的話" },
         items: [
           {
             en: "The Spanish version was among the priorities for this release, along with other features. But a bug introduced by a GitHub PR (the screen flickering or going black) used up all my AI credits to fix, so they are postponed. In future I may keep developing solo and stop taking PRs, unless people donate: fixing the errors other people may introduce costs too many tokens. Thank you for your understanding and your support <3",
             fr: "La version espagnole faisait partie des priorités de cette version, tout comme d'autres fonctionnalités. Mais un bug introduit par une PR GitHub (l'écran qui clignote ou s'éteint) a consommé tous mes crédits d'IA pour le corriger : elles sont donc reportées. À l'avenir, je risque de continuer à développer en solo et de ne plus prendre de PR, sauf si des gens font des dons : corriger les erreurs que d'autres personnes peuvent introduire coûte trop de tokens. Merci pour votre compréhension et votre soutien <3",
+            zh: "西班牙文版本與其他功能原本都是本次更新的優先項目。但 GitHub PR 引入的錯誤（畫面閃爍或變黑）耗盡了我所有的 AI 額度來修復，因此這些項目被迫延期。未來我可能會維持獨自開發並停止接受 PR，除非有人捐款：修復他人可能引入的錯誤會消耗過多 token。感謝您的理解與支持 <3",
           },
         ],
       },
       {
-        heading: { en: "Thank you", fr: "Merci" },
+        heading: { en: "Thank you", fr: "Merci", zh: "感謝" },
         items: [
           {
             en: "Niou7, for the report about gem prices.",
             fr: "Niou7, pour le signalement sur le prix des gemmes.",
+            zh: "Niou7，回報寶石價格問題。",
           },
           {
             en: "Far0n, for the report about Instant Buyout listings.",
             fr: "Far0n, pour le signalement sur les annonces en achat immédiat.",
+            zh: "Far0n，回報即時買斷刊登資訊問題。",
           },
           {
             en: "shoko131 and NigelvanDuijvendijk, for the listing currency filters.",
             fr: "shoko131 et NigelvanDuijvendijk, pour les filtres de devises des annonces.",
+            zh: "shoko131 與 NigelvanDuijvendijk，提供刊登資訊通貨篩選功能。",
           },
           {
             en: "thereallordgru, for reporting the order of the exchange offers.",
             fr: "thereallordgru, pour avoir signalé l'ordre des offres d'échange.",
+            zh: "thereallordgru，回報交換報價排序問題。",
           },
           {
             en: "mschoenbein, for the idea behind the price labels going away with the page.",
             fr: "mschoenbein, pour l'idée à l'origine de la disparition des étiquettes de prix avec la page.",
+            zh: "mschoenbein，提出價格標籤隨頁面消失的構想。",
           },
         ],
       },

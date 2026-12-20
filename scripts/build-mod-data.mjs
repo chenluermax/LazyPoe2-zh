@@ -175,16 +175,29 @@ const TARGET_CLASSES = {
 
 const decodeHtml = (s) =>
   s
+    // Secondary lines ("local jewel effect base radius [300]") are not shown on the item.
+    .replace(/<span\b[^>]*\bclass\s*=\s*["'][^"']*\bsecondary\b[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&")
     .replace(/&#0?39;|&apos;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-/** Compares mod texts whatever the range dash and markup. */
-const normalise = (text) => cleanMarkup(text).replace(/[–—�]/g, "-").replace(/\s+/g, " ").trim();
+    .replace(/&nbsp;?|&#0*160;?|&#x0*a0;?/gi, " ")
+    .replace(/\u00a0/g, " ")
+    .split("\n")
+    .map((line) => line.replace(/[ \t\f\v]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+/** Compares mod texts whatever the range dash, markup and line breaks. */
+const normalise = (text) =>
+  cleanMarkup(text)
+    .replace(/[–—�]/g, "-")
+    .split("\n")
+    .map((line) => line.replace(/[ \t\f\v]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
 
 async function loadEssences() {
   const res = await fetch(POE2DB_ESSENCES, { headers: { "User-Agent": "Mozilla/5.0 (LazyPoe2 data build)" } });

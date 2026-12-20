@@ -10,7 +10,7 @@
   "grenade skills have # cooldown uses": "手榴彈技能有#次冷卻使用次數",
   "grenade skills fire # additional projectiles": "手榴彈技能發射#枚額外投射物",
   "#% reduced slowing potency of debuffs on you": "你身上減益效果的減速效力降低#%",
-  "#% reduced effect of small passive skills in radius": "半徑內小型天賦的效果降低#%",
+  "#% reduced effect of small passive skills in radius": "減少#%範圍內小型天賦的效果",
   "players have #% less cooldown recovery rate": "玩家的冷卻時間恢復速度額外降低#%",
   "#% increased gold found in map": "地圖中發現的金幣增加#%",
   "map contains # additional rare chests": "地圖包含#個額外稀有寶箱",
@@ -86,5 +86,11 @@
   "# to strength, dexterity or intelligence": "力量、敏捷或智慧+#",
   "#% increased strength, dexterity or intelligence": "力量、敏捷或智慧增加#%",
   "allocates a random notable passive skill": "配置隨機核心天賦",
-  "mark of the abyssal lord": "深淵領主印記"
+  "mark of the abyssal lord": "深淵領主印記",
+  "increases and reductions to": "範圍內對",
+  "cold and lightning damage in radius are transformed to apply to fire damage": "冰冷和閃電傷害的增減會改為套用至火焰傷害",
+  "fire and lightning damage in radius are transformed to apply to cold damage": "火焰和閃電傷害的增減會改為套用至冰冷傷害",
+  "cold and fire damage in radius are transformed to apply to lightning damage": "冰冷和火焰傷害的增減會改為套用至閃電傷害",
+  "notable passive skills in radius also grant #% to cold resistance": "範圍內核心天賦也會賦予 #%冰冷抗性",
+  "notable passive skills in radius also grant #% to lightning resistance": "範圍內核心天賦也會賦予 #%閃電抗性"
 }
