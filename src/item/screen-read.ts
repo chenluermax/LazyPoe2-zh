@@ -196,6 +196,13 @@ const nameShape = (s: string) =>
 const compactName = (s: string) => nameShape(s).replace(/\s+/g, "");
 const cjkLength = (s: string) => (s.match(/[\u3400-\u9fff]/g) ?? []).length;
 
+/** "Skill:" / "Support:" prefixes on gem reward rows, English or Traditional Chinese. */
+function gemKindOf(text: string): "skill" | "support" | undefined {
+  const match = /^\s*(?:(skill|技能|賦能技能)|(support|輔助(?:技能)?))\s*[:：]/iu.exec(text);
+  if (!match) return undefined;
+  return match[1] ? "skill" : "support";
+}
+
 /**
  * The priced items named among the lines read (runes, currency, essences…), top to bottom.
  * A line holding a name with more text around it counts too; the longest name wins.
@@ -248,6 +255,7 @@ export function matchNames(lines: ScreenLine[], names: string[], zh?: ChineseDat
     const stripped = text
       .replace(/^\s*\d+\s*(?:個|个)\s*/u, "")
       .replace(/\d+\s*[x×]\s*|\b[x×]\s*\d+/gi, " ");
+    const gemKind = gemKindOf(text);
     const shape = nameShape(stripped);
     const compact = compactName(stripped);
     if (shape.replace(/[^a-z]/g, "").length < 4 && cjkLength(shape) < 2) continue;
@@ -256,6 +264,10 @@ export function matchNames(lines: ScreenLine[], names: string[], zh?: ChineseDat
     const inLine = numbers(stripped);
     let best: { name: string; score: number; rank: number; chinese: boolean } | undefined;
     for (const n of known) {
+      const knownKind = gemKindOf(n.name);
+      // List reward prefixes identify a different item kind, not a fuzzy currency/rune name.
+      // Full prefixed names remain usable by the labels' visibility tracker.
+      if ((gemKind || knownKind) && gemKind !== knownKind) continue;
       // A number in the name (a gem's level) must be the line's: "Level 19" isn't "Level 12".
       if (n.numbers.some((d) => !inLine.includes(d))) continue;
       let score = n.chinese ? similarity(compact, n.compact) : similarity(shape, n.shape);

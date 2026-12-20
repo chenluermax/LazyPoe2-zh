@@ -15,8 +15,9 @@ export function latestSearch() {
     }
   }
   /** Makes any pending reply stale, e.g. when another item replaces the current one. */
-  function cancel() {
+  function invalidate() {
     generation += 1;
   }
-  return Object.assign(run, { cancel });
+  const cancel = invalidate;
+  return Object.assign(run, { invalidate, cancel });
 }

@@ -3,11 +3,11 @@
 // Alt + V: poe.ninja's price (one, the stack), its last 7 days and its volume.
 // Alt + F (sellers): also the trade site's exchange offers, cheapest first, as the price check.
 // The exchange is queried only when the user clicks Search prices.
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ParsedItem } from "../item/parser";
-import { exchangeOffers, exchangeQuery, exchangeUrl, type Offer } from "../item/market";
+import { exchangeOffers, exchangeQuery, exchangeUrl, sortOffers, type Offer } from "../item/market";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
 import { formatPrice, ninjaUrl, priceLabel, prices, valueLabel } from "../prices";
 import { modData } from "../mod-data";
@@ -71,9 +71,15 @@ const isOwn = (account: string) => {
 };
 
 const runSearch = latestSearch();
+let sellerGeneration = 0;
+onUnmounted(() => {
+  sellerGeneration++;
+  runSearch.invalidate();
+});
 async function loadSellers() {
+  const mine = ++sellerGeneration;
   const id = modData.exchange?.[props.name];
-  if (!id || loading.value) return;
+  if (!id) return;
   await runSearch(
     () =>
       invoke<{ total?: number; result?: Record<string, unknown> }>("trade_exchange", {
@@ -81,9 +87,13 @@ async function loadSellers() {
         query: exchangeQuery(id, props.options?.saleType),
       }),
     async (answer) => {
+      if (mine !== sellerGeneration) return;
       total.value = answer.total ?? 0;
       const wanted = props.options?.listings === 20 ? 20 : 10;
-      offers.value = exchangeOffers(answer).filter((o) => !isOwn(o.account)).slice(0, wanted);
+      offers.value = sortOffers(
+        exchangeOffers(answer).filter((o) => !isOwn(o.account)),
+        prices.snapshot?.league === props.league ? prices.snapshot.units : {},
+      ).slice(0, wanted);
     },
     { loading: (value) => { loading.value = value; }, error: (e) => { error.value = e ? errorText(e) : ""; } },
   );
@@ -114,15 +124,15 @@ async function travel(o: Offer) {
 // A new item: clear the previous offers and ignore any reply still on the way. Sellers are
 // fetched only when the user clicks Search prices.
 watch(
-  () => [props.sellers, props.name] as const,
-  (_current, old) => {
-    if (old && old[1] !== props.name) {
-      runSearch.cancel();
-      offers.value = null;
-      total.value = 0;
-      error.value = "";
-      loading.value = false;
-    }
+  () => [props.sellers, props.name, props.league, props.item, props.options?.saleType] as const,
+  () => {
+    sellerGeneration++;
+    runSearch.invalidate();
+    loading.value = false;
+    offers.value = null;
+    total.value = 0;
+    error.value = "";
+    travelled.value = {};
     layout();
   },
   { immediate: true },

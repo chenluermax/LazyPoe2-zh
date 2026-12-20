@@ -26,18 +26,32 @@ it("ignores obsolete errors while a newer search is pending", async () => {
   resolve("new listing"); await second;
   expect(result).toBe("new listing"); expect(loading).toBe(false);
 });
-it("ignores a cancelled search's reply", async () => {
+it.each(["cancel", "invalidate"] as const)("ignores a %s'd search's reply", async (method) => {
   const run = latestSearch();
   let resolve!: (v: string) => void;
   let loading = false, result = "", error: unknown;
   const state = { loading: (v: boolean) => { loading = v; }, error: (v: unknown) => { error = v; } };
   const pending = run(() => new Promise<string>(yes => { resolve = yes; }), async v => { result = v; }, state);
   expect(loading).toBe(true);
-  run.cancel();
+  run[method]();
   loading = false;
   resolve("late listing");
   await pending;
   expect(result).toBe("");
   expect(error).toBe("");
   expect(loading).toBe(false);
+});
+
+it.each([false, true])("invalidates late completion after close (failure=%s)", async (failure) => {
+  const run = latestSearch();
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const calls: unknown[] = [];
+  const state = { loading: (v: boolean) => calls.push(v), error: (e: unknown) => calls.push(e) };
+  const pending = run(async () => { await gate; if (failure) throw new Error("late"); return "old"; }, async v => { calls.push(v); }, state);
+  run.invalidate();
+  calls.length = 0;
+  finish();
+  await pending;
+  expect(calls).toEqual([]);
 });
