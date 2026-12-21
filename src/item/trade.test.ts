@@ -120,6 +120,33 @@ describe("tradeRows", () => {
   it("reads the tier's roll range", () => {
     expect(byLabel("+36(33-41) to maximum Life").range).toEqual([33, 41]);
   });
+
+  it("merges the same ordinary-copy explicit stat without merging it with an implicit", () => {
+    const item = parseItem(`Item Class: Rings
+Rarity: Rare
+Test Band
+Ruby Ring
+--------
++20% to Fire Resistance (implicit)
+--------
+Item Level: 70
+--------
++25% to Fire Resistance
++15% to Fire Resistance (crafted)
+Corrupted`)!;
+    const { found, query } = tradeSearch(item, data);
+    expect(found.unknown).toEqual([]);
+    expect(found.rows.find(({ group }) => group === "implicit")).toMatchObject({
+      target: { id: "implicit.stat_3372524247" }, value: 20,
+    });
+    expect(found.rows.find(({ group }) => group === "modifier")).toMatchObject({
+      target: { id: "explicit.stat_3372524247" }, value: 40, sourceKeys: ["u1l0", "u1l1"],
+    });
+    expect(found.rows.find(({ group }) => group === "total")?.value).toBe(60);
+    expect((query as Query).query.stats[0].filters.filter(({ id }: { id: string }) => id === "explicit.stat_3372524247")).toEqual([
+      { id: "explicit.stat_3372524247", value: { min: 40 }, disabled: false },
+    ]);
+  });
 });
 
 describe("presets", () => {

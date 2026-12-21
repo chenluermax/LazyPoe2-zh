@@ -4,6 +4,7 @@
 // for display; french.ts / chinese.ts then find its English base and mod names.
 
 import { parseWeaponStats, type WeaponStats } from "./weapon";
+import { copiedModifier, isModifierReminder } from "./copied-modifier";
 import kalguuran from "../data/kalguuran-skills.json";
 
 export type ModKind = "prefix" | "suffix" | "implicit" | "unique" | "other";
@@ -334,42 +335,39 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (item.language === "en") return MOD_HEADER.exec(line);
     return localizedModHeader(line);
   };
-  // Lines under a modifier header belong to that modifier: only the ones before it are read here.
   const firstHeader = section.findIndex((l) => headerOf(l));
-  const loose = (firstHeader < 0 ? section : section.slice(0, firstHeader)).filter((l) => /^(?:Allocates |配置).+/.test(l));
-  const anointed = loose.filter((l) => l.endsWith(" (enchant)"));
-  item.enchants.push(...anointed.map((l) => stripSuffix(l, " (enchant)")));
-  const allocations = loose.filter((l) => !anointed.includes(l));
-  if (allocations.length) item.allocations = [...new Set([...(item.allocations ?? []), ...allocations])];
-  if (section.some((l) => headerOf(l))) {
-    item.isAdvancedCopy = true;
-    parseAdvancedMods(section, item, headerOf);
-    return;
+  const loose = firstHeader < 0 ? section : section.slice(0, firstHeader);
+  const canHaveUntypedMods = !item.isAdvancedCopy && item.itemLevel !== undefined &&
+    !section.some((line) => labels.itemLevel.test(line));
+  const untyped: string[] = [];
+  for (const line of loose) {
+    const { text, source } = copiedModifier(line);
+    if (source === "rune") {
+      item.runes.push(text);
+    } else if (source === "enchant") {
+      item.enchants.push(text);
+    } else if (/^(?:Allocates |配置).+/.test(line) && !source) {
+      const allocations = item.allocations ??= [];
+      if (!allocations.includes(line)) allocations.push(line);
+    } else if (/^(?:Grants Skill|Confère la compétence|賦予技能)\s*[:：]/.test(line)) {
+      (item.grantedSkills ??= []).push(line);
+      const skill = /^(?:Grants Skill|Confère la compétence)\s*:\s*(?:Level|Niveau|Nivel)\s+(\d+)\s+(.+)$/.exec(line);
+      if (skill) (item.grantedSkillLevels ??= []).push({ name: skill[2], level: Number(skill[1]) });
+    } else if ((source || canHaveUntypedMods) && isUntypedModLine(line, labels)) {
+      untyped.push(line);
+    }
   }
-
-  // Sections without modifier headers: granted skills, runes, enchants, or plain (simple copy) mods.
-  const skills = section.filter((l) => /^(?:Grants Skill|Confère la compétence|賦予技能)\s*[:：]/.test(l));
-  if (skills.length) item.grantedSkills = [...(item.grantedSkills ?? []), ...skills];
-  for(const line of skills){
-    const skill=/^(?:Grants Skill|Confère la compétence)\s*:\s*(?:Level|Niveau|Nivel)\s+(\d+)\s+(.+)$/.exec(line);
-    if(skill) (item.grantedSkillLevels??=[]).push({name:skill[2],level:Number(skill[1])});
-  }
-  if (section.every((l) => l.endsWith(" (rune)"))) {
-    item.runes.push(...section.map((l) => stripSuffix(l, " (rune)")));
-  } else if (section.every((l) => l.endsWith(" (enchant)"))) {
-    item.enchants.push(...section.filter((l) => !anointed.includes(l)).map((l) => stripSuffix(l, " (enchant)")));
-  } else if (isUntypedModSection(section, item, labels)) {
-    (item.untypedModSections ??= []).push(section);
-  }
+  if (untyped.length) (item.untypedModSections ??= []).push(untyped);
+  if (firstHeader < 0) return;
+  item.isAdvancedCopy = true;
+  parseAdvancedMods(section.slice(firstHeader), item, headerOf);
 }
 
-function isUntypedModSection(section: string[], item: ParsedItem, labels: Labels): boolean {
-  if (item.itemLevel === undefined || section.some((line) => labels.itemLevel.test(line))) return false;
-  const metadata = /^(?:(?:Requires|Requirements|Sockets|Quality|需求|插槽|品質|Grants Skill|賦予技能)\s*[:：]|(?:Allocates |配置))/i;
-  return section.some((line) =>
-    !metadata.test(line) &&
-    ![labels.corrupted, labels.sanctified, labels.mirrored, labels.unidentified].some((status) => sameStatus(line, status))
-  );
+function isUntypedModLine(line: string, labels: Labels): boolean {
+  const metadata = /^(?:Requires|Requirements|Sockets|Quality(?:\s*\([^)]*\))?|Item Level|需求|插槽|插孔|品質|物品等級)\s*[:：]/i;
+  return !metadata.test(line) && !isModifierReminder(line) &&
+    ![labels.corrupted, labels.sanctified, labels.mirrored, labels.unidentified].some((status) => sameStatus(line, status)) &&
+    !line.startsWith(`${labels.unidentified} (`) && !line.startsWith(`${labels.unidentified}（`);
 }
 
 /** Status lines are exact; tolerate the two common Traditional variants of "corrupted". */
@@ -396,10 +394,6 @@ function parseAdvancedMods(section: string[], item: ParsedItem, headerOf: (l: st
       mod.lines.push(line);
     }
   }
-}
-
-function stripSuffix(line: string, suffix: string): string {
-  return line.slice(0, -suffix.length);
 }
 
 /**

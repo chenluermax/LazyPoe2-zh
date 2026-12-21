@@ -6,6 +6,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tradeAugmentIds } from "./lib/trade-augments.mjs";
 
 const REPOE_URL = "https://repoe-fork.github.io/poe2";
 const OUTPUT = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "data", "mod-data.json");
@@ -437,9 +438,9 @@ async function loadTradeStats() {
   const relics = {};
   for (const e of groups.find((g) => g.id === "sanctum")?.entries ?? []) if (e.id.startsWith("sanctum.stat_")) relics[statKey(e.text)] ??= e.id;
   if (Object.keys(relics).length < 40) throw new Error(`relic stats look incomplete (${Object.keys(relics).length})`);
-  return { trade, relics };
+  return { trade, relics, augments: tradeAugmentIds(groups) };
 }
-const { trade, relics: tradeRelics } = await loadTradeStats();
+const { trade, relics: tradeRelics, augments: tradeAugments } = await loadTradeStats();
 
 // --- Mod weights ----------------------------------------------------------------------------
 // RePoE's spawn weights are only 0/1 (can roll or not). poe2db shows the real weights, page by
@@ -605,6 +606,7 @@ const data = {
   tradeRelics,
   exchange,
   tradeBases,
+  tradeAugments,
 };
 await mkdir(dirname(OUTPUT), { recursive: true });
 // Write then rename, so a running dev server never reads a half-written file.

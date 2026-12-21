@@ -41,7 +41,14 @@ it("reads an anointed passive as an enchantment, even just before a modifier hea
     expect(item.enchants).toEqual(["Allocates Succour"]);
     expect(item.allocations).toBeUndefined();
     expect(item.mods[0].lines).toEqual(["+100(90-110) to maximum Life"]);
-    expect(tradeRows(item, data as unknown as ModData).unknown).toEqual([]);
+    const found = tradeRows(item, data as unknown as ModData);
+    expect(found.unknown).toEqual([]);
+    const enchant = found.rows.find((row) => row.group === "enchant")!;
+    const result = tradeQuery(found, { [enchant.key]: { checked: true } }, DEFAULT_TRADE_OPTIONS, item) as
+      { query: { stats: { filters: object[] }[] } };
+    expect(result.query.stats.flatMap(({ filters }) => filters)).toEqual([
+      { id: "enchant.stat_2954116742", value: { option: 30392 }, disabled: false },
+    ]);
   }
 });
 

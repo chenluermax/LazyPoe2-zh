@@ -103,7 +103,10 @@ watch(
 onUnmounted(() => emit("frame", {}));
 
 const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
-const found = computed(() => tradeRows(props.item, modData));
+const found = computed(() => {
+  void modDataVersion.revision;
+  return tradeRows(props.item, modData);
+});
 const sameBase = ref(opts.value.sameBase);
 /** Only items needing at most this item's character level (levelling gear). */
 const maxRequiredLevel = ref(false);
@@ -156,13 +159,18 @@ const GROUPS: { id: RowGroup; title: string }[] = [
   { id: "implicit", title: "Implicit" },
   { id: "prefix", title: "Prefixes" },
   { id: "suffix", title: "Suffixes" },
+  { id: "modifier", title: "Modifiers" },
   { id: "unique", title: "Modifiers" },
   { id: "skill", title: "Granted skills" },
   { id: "rune", title: "Runes" },
+  { id: "enchant", title: "Enchantments" },
 ];
 const groups = computed(() =>
   GROUPS.map((g) => ({ ...g, rows: found.value.rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
 );
+const similarTitle = computed(() => found.value.rows.some((row) => row.group === "modifier")
+  ? t("Copied modifiers at the configured minimum values (Options → Price check)")
+  : t("The good tiers, values a bit lowered (Options → Price check)"));
 
 /** A modifier's tier; for a total, a defence or a DPS, the tiers of the modifiers in it (best first). */
 function tiersOf(r: TradeRow): number[] {
@@ -438,7 +446,7 @@ function openListing(l: Listing) {
     <GearRatingDetails v-if="ownRating" :rating="ownRating" @layout="emit('layout')" />
 
     <div class="presets">
-      <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
+      <button :class="{ active: preset === 'similar' }" :title="similarTitle" @click="apply('similar')">
         {{ t("Similar") }}
       </button>
       <button :class="{ active: preset === 'exact' }" :title="t('Every modifier, at its exact value')" @click="apply('exact')">{{ t("Exact") }}</button>

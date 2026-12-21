@@ -93,6 +93,7 @@ export interface ModData {
   weights?: ModWeights;
   /** Stat key -> official trade API stat ids, for "Search on the trade site" (see trade.ts). */
   trade?: Record<string, TradeStatIds>;
+  tradeAugments?: Record<"rune" | "enchant", Record<string, { global?: string[]; local?: string[] }>>;
   /** The trade site's exchange: item name -> exchange id (currency, essences, fragments…). */
   exchange?: Record<string, string>;
   /** The equipment bases the trade site knows (some before RePoE does). */

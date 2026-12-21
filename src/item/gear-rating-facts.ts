@@ -1,5 +1,6 @@
 import { chineseBase } from "./chinese";
 import { classLabel, statKey } from "./french";
+import { BONDED, copiedModifier, isModifierReminder, type ModifierSource } from "./copied-modifier";
 import type { ListingItem } from "./listing-item";
 import { maxAffixes, parseDefences, parseItem, type ParsedItem } from "./parser";
 import { canSpawn, findBaseName, type AffixKind, type BaseDef, type ModData, type ModDef } from "./possible-mods";
@@ -8,8 +9,7 @@ import { parseWeaponStats, weaponDps, type WeaponDps } from "./weapon";
 
 export type GearCategory = "attackWeapon" | "casterWeapon" | "bodyArmour" | "helmet" | "gloves" |
   "boots" | "shield" | "focus" | "quiver" | "amulet" | "ring" | "belt" | "jewel";
-export type ModifierSource = "explicit" | "fractured" | "crafted" | "desecrated" | "bloodforged" |
-  "implicit" | "enchant" | "rune" | "skill";
+export type { ModifierSource } from "./copied-modifier";
 
 export interface RatingStat {
   text: string;
@@ -58,22 +58,12 @@ export interface GearRatingFacts {
 const AFFIX_SOURCES = new Set<ModifierSource>(["explicit", "fractured", "crafted", "desecrated", "bloodforged"]);
 export const usesAffixSlot = (source: ModifierSource) => AFFIX_SOURCES.has(source);
 
-const SOURCE_MARKER = /\s*\((fractured|crafted|desecrated|bloodforged|implicit|enchant|rune|破裂|破碎|已破裂|已破碎|工藝|已工藝|褻瀆|已褻瀆|固定|附魔|符文)\)\s*$/iu;
-const LOCAL_SOURCES: Record<string, ModifierSource> = {
-  破裂: "fractured", 破碎: "fractured", 已破裂: "fractured", 已破碎: "fractured",
-  工藝: "crafted", 已工藝: "crafted", 褻瀆: "desecrated", 已褻瀆: "desecrated",
-  固定: "implicit", 附魔: "enchant", 符文: "rune",
-};
 export const RECENT_MELEE_PROJECTILE = "#% increased projectile damage if you've dealt a melee hit in the past eight seconds";
 const FIXED_STATS: Record<string, string> = {
   "#% increased projectile damage if you've dealt a melee hit in the past # seconds": RECENT_MELEE_PROJECTILE,
   "bow attacks fire an additional arrow": "bow attacks fire # additional arrows",
   "can have # additional crafted modifier": "can have # additional crafted modifiers",
 };
-const BONDED = /^(?:Bonded|共鳴|連結|羈絆|連繫|共振)\s*[:：]\s*/iu;
-const STATUS = /^(?:corrupted|mirrored|sanctified|unidentified|已[污汙]染|已複製|聖化的|未鑑定)$/iu;
-const COPY_METADATA = /^(?:Requires|Requirements|Quality|Sockets|Grants Skill|需求|品質|插槽|插孔|賦予技能)\s*[:：]|^(?:Allocates |配置)/iu;
-const REMINDER = /^[（(][^\d+−-].*[）)]$/u;
 const UNREVEALED = /unrevealed|未揭露|未揭示/i;
 
 const poolIndex = new WeakMap<ModData, {
@@ -137,7 +127,7 @@ function candidateIndex(baseName: string, base: BaseDef, data: ModData): Candida
 }
 
 function normalizedStat(raw: string, data: ModData): RatingStat {
-  const clean = raw.normalize("NFKC").replace(SOURCE_MARKER, "").trim();
+  const clean = copiedModifier(raw).text.normalize("NFKC").trim();
   const body = clean.replace(BONDED, "");
   const keys = [...new Set(englishStats(body, data).map((key) =>
     Object.prototype.hasOwnProperty.call(FIXED_STATS, key) ? FIXED_STATS[key] : key))];
@@ -156,11 +146,6 @@ function normalizedStat(raw: string, data: ModData): RatingStat {
   };
 }
 
-function sourceOf(text: string, fallback: ModifierSource = "explicit"): ModifierSource {
-  const marker = SOURCE_MARKER.exec(text.normalize("NFKC"))?.[1]?.toLowerCase();
-  return marker ? LOCAL_SOURCES[marker] ?? marker as ModifierSource : fallback;
-}
-
 function qualifierSource(qualifier?: string): ModifierSource {
   if (/fractured/i.test(qualifier ?? "")) return "fractured";
   if (/desecrated/i.test(qualifier ?? "")) return "desecrated";
@@ -170,7 +155,7 @@ function qualifierSource(qualifier?: string): ModifierSource {
 }
 
 function groupOf(lines: string[], source: ModifierSource, data: ModData, fields: Partial<RawGroup> = {}): RawGroup | undefined {
-  const stats = lines.map((line) => line.trim()).filter((line) => line && !REMINDER.test(line))
+  const stats = lines.map((line) => line.trim()).filter((line) => line && !isModifierReminder(line))
     .map((line) => normalizedStat(line, data));
   return stats.length ? { source, stats, grouped: false, ...fields } : undefined;
 }
@@ -181,7 +166,7 @@ function clipboardGroups(item: ParsedItem, data: ModData): RawGroup[][] {
   for (const mod of item.mods) {
     if (mod.kind === "unique") continue;
     const kind = mod.kind === "prefix" || mod.kind === "suffix" ? mod.kind : undefined;
-    const inferred = sourceOf(mod.lines[0] ?? "", qualifierSource(mod.qualifier));
+    const inferred = copiedModifier(mod.lines[0] ?? "").source ?? qualifierSource(mod.qualifier);
     const source = mod.kind === "implicit" ? "implicit" : mod.kind === "other" && inferred === "explicit" ? "enchant" : inferred;
     add(groupOf(mod.lines, source, data, { kind, name: mod.name, tier: mod.tier, grouped: true }));
   }
@@ -190,8 +175,7 @@ function clipboardGroups(item: ParsedItem, data: ModData): RawGroup[][] {
   }
   for (const section of item.untypedModSections ?? []) {
     const loose = section.flatMap((line) => {
-      if (STATUS.test(line) || COPY_METADATA.test(line)) return [];
-      const source = sourceOf(line);
+      const source = copiedModifier(line).source ?? "explicit";
       const group = groupOf([line], source, data, { grouped: !usesAffixSlot(source) });
       return group ? [group] : [];
     });

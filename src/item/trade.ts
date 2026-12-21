@@ -4,6 +4,7 @@
 
 import { classLabel, statKey } from "./french";
 import { chineseBase, chineseNameToEnglish, englishStatKeys } from "./chinese";
+import { BONDED, copiedModifier, isModifierReminder } from "./copied-modifier";
 import type { Defences, ParsedItem } from "./parser";
 import { findBaseName, isRelic, type ModData, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
@@ -146,7 +147,7 @@ const COPIED_CATEGORIES = new Map(Object.entries(CATEGORIES).map(([cls, category
 /** Shown instead of searching for an item whose base and kind are both unknown. */
 export const UNKNOWN_BASE = "LazyPoe2 doesn't know this item's base type, so no search was sent.";
 
-export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | "suffix" | "unique" | "skill" | "rune";
+export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | "suffix" | "modifier" | "unique" | "skill" | "rune" | "enchant";
 
 /** One thing the search can ask for. */
 export interface TradeRow {
@@ -265,25 +266,30 @@ interface StatLine {
   reduced?: boolean;
 }
 
-function statId(english: string, kind: "explicit" | "implicit" | "rune", local: boolean, data: ModData): { id?: string; sign: number; alts?: string[] } {
+type TradeStatKind = "explicit" | "implicit" | "rune" | "enchant";
+
+const oppositeStat = (english: string) => english.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more");
+
+function statId(english: string, kind: TradeStatKind, local: boolean, data: ModData): { id?: string; sign: number; alts?: string[] } {
+  if (kind === "rune" || kind === "enchant") {
+    const stats = data.tradeAugments?.[kind];
+    const direct = stats?.[english];
+    const entry = direct ?? stats?.[oppositeStat(english)];
+    const [id, ...alts] = (local && entry?.local) || entry?.global || [];
+    return { id, sign: direct ? 1 : -1, ...(alts.length ? { alts } : {}) };
+  }
   const trade = data.trade ?? {};
   let ids: TradeStatIds | undefined = trade[english];
   let sign = 1;
   if (!ids) {
     // The trade site lists "#% increased X" only: a "reduced" line is a negative "increased".
-    const opposite = english.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more");
+    const opposite = oppositeStat(english);
     if (opposite !== english && trade[opposite]) {
       ids = trade[opposite];
       sign = -1;
     }
   }
-  // "Grants Skill: Level # X": the skill's own filter. Runes: the explicit stat, as an augment.
   if (ids?.s) return { id: ids.s, sign };
-  if (kind === "rune") {
-    // A rune's local stat has the same number as the explicit one ("rune.stat_210067635").
-    const rune = (local && ids?.el) || ids?.e;
-    return { id: rune && !rune.includes(".") ? `rune.stat_${rune}` : undefined, sign };
-  }
   const short = kind === "explicit" ? (local && ids?.el) || ids?.e : (local && ids?.il) || ids?.i;
   // The same text with other ids: any of them may be the item's, so all are searched.
   const alts = kind === "explicit" && short === ids?.e && ids?.ex?.length ? ids.ex.map((x) => `explicit.stat_${x}`) : undefined;
@@ -293,14 +299,15 @@ function statId(english: string, kind: "explicit" | "implicit" | "rune", local: 
 /** The trade stat of a line: a Chinese line may stand for several English stats, so search all of their ids as one. */
 function resolveStat(
   candidates: string[],
-  kind: "explicit" | "implicit" | "rune",
+  kind: TradeStatKind,
   localStat: (english: string) => boolean,
   data: ModData,
   relic: boolean,
 ): { english: string; id?: string; sign: number; alts?: string[] } {
   const resolved = candidates.map((english) => ({
     english,
-    ...(relic ? relicStatId(english, data) : statId(english, /^allocates /.test(english) ? "explicit" : kind, localStat(english), data)),
+    ...(relic ? relicStatId(english, data) :
+      statId(english, kind === "implicit" && english.startsWith("allocates ") ? "explicit" : kind, localStat(english), data)),
   }));
   const chosen = resolved.find((r) => r.id) ?? resolved[0];
   if (!chosen) return { english: candidates[0], sign: 1 };
@@ -326,7 +333,7 @@ function relicStatId(english: string, data: ModData): { id?: string; sign: numbe
   const relics = data.tradeRelics ?? {};
   const key = RELIC_SINGULAR[english] ?? english;
   if (relics[key]) return { id: relics[key], sign: 1 };
-  return { id: relics[key.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more")], sign: -1 };
+  return { id: relics[oppositeStat(key)], sign: -1 };
 }
 
 const DEFENCES: { key: keyof Defences; filter: string; label: string; word: RegExp }[] = [
@@ -382,11 +389,11 @@ export type Resistance = (typeof RESISTANCES)[number];
 
 /** A line's stats in English, without its numbers nor what the game adds after it ("(rune)"…). */
 export function englishStats(line: string, data: ModData): string[] {
-  const bare = line
-    .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "")
-    .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
+  const bare = copiedModifier(line
+    .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "")).text
+    .replace(/\s*\((?:implicite|augmented)\)$/i, "");
   if (data.zh) {
-    const chinese = englishStatKeys(bare, data.zh);
+    const chinese = englishStatKeys(bare.replace(BONDED, "命定:"), data.zh);
     if (chinese.length) return chinese;
   }
   const key = statKey(bare);
@@ -441,43 +448,50 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
 
   // Every stat line; the same stat on several modifiers (a hybrid and a pure one) is one row.
   const lines: StatLine[] = [];
+  const addLine = (key: string, line: string, group: RowGroup, kind: TradeStatKind, tier?: number) => {
+    if (isModifierReminder(line)) return;
+    const keys = englishStats(line, data);
+    const fixedArrow = keys.includes("bow attacks fire an additional arrow");
+    const candidates = keys.map((stat) => /^bow attacks fire (?:an|#) additional arrow$/.test(stat) ? "bow attacks fire # additional arrows" : stat);
+    const { english, id, sign, alts } = resolveStat(candidates, kind, localStat, data, relic);
+    if (!id) {
+      unknown.push(line);
+      return;
+    }
+    const parsed = lineValue(line);
+    const value = fixedArrow && english === "bow attacks fire # additional arrows" ? 1 : parsed.value;
+    const range = parsed.range;
+    const same = value === undefined ? undefined : lines.find((entry) => entry.id === id && entry.group === group && !entry.flag);
+    if (same && value !== undefined) {
+      same.sourceKeys = [...(same.sourceKeys ?? [same.key]), key];
+      same.value = round(same.value + value * sign);
+      same.line += ` + ${line}`;
+      same.range = same.range && range ? [same.range[0] + range[0], same.range[1] + range[1]] : undefined;
+      if (tier !== undefined) same.tier = Math.min(same.tier ?? tier, tier);
+      if (alts?.length) same.alts = [...new Set([...(same.alts ?? []), ...alts])].filter((alt) => alt !== same.id);
+      return;
+    }
+    lines.push({ key, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined, range, tier, reduced: sign < 0 });
+  };
   item.mods.forEach((mod, m) => {
-    const group: RowGroup | undefined =
-      mod.kind === "implicit" ? "implicit" : mod.kind === "prefix" || mod.kind === "suffix" || mod.kind === "unique" ? mod.kind : undefined;
-    if (!group) return;
+    const group = mod.kind === "other" ? "enchant" : mod.kind;
+    const kind = group === "implicit" || group === "enchant" ? group : "explicit";
     const joined = mod.lines.join(" ");
     const modLines = data.es?.toEnglish[statKey(joined)] || data.fr?.toEnglish[statKey(joined)] ? [joined] : mod.lines;
-    modLines.forEach((line, l) => {
-      const { english, id, sign, alts } = resolveStat(englishStats(line, data), group === "implicit" ? "implicit" : "explicit", localStat, data, relic);
-      const { value, range } = lineValue(line);
-      if (!id) unknown.push(line);
-      const same = id ? lines.find((x) => x.id === id && x.group === group) : undefined;
-      if (same && value !== undefined) {
-        same.sourceKeys = [...(same.sourceKeys ?? [same.key]), `m${m}l${l}`];
-        same.value = round(same.value + value * sign);
-        same.line += ` + ${line}`;
-        same.range = same.range && range ? [same.range[0] + range[0], same.range[1] + range[1]] : undefined;
-        same.tier = Math.min(same.tier ?? 99, mod.tier ?? 99);
-        if (alts?.length) same.alts = [...new Set([...(same.alts ?? []), ...alts])].filter((alt) => alt !== same.id);
-        return;
-      }
-      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, reduced: sign < 0 });
-    });
+    modLines.forEach((line, l) => addLine(`m${m}l${l}`, line, group, kind, mod.tier));
   });
 
-  // Granted skills (their level) and socketed runes: shown with the modifiers, searched if ticked.
-  // Keys: the line's place in its own list (compare-effects.ts finds the lines again with them).
-  const extra = (prefix: string, group: "skill" | "rune", list: string[] | undefined, kind: "explicit" | "rune") =>
-    (list ?? []).forEach((line, l) => {
-      const { english, id, sign, alts } = resolveStat(englishStats(line, data), kind, localStat, data, relic);
-      const { value } = lineValue(line);
-      if (!id) return unknown.push(line);
-      lines.push({ key: `${prefix}${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined });
-    });
+  item.untypedModSections?.forEach((section, sectionIndex) => section.forEach((line, lineIndex) => {
+    const { source } = copiedModifier(line);
+    const group = source === "implicit" ? "implicit" : unique ? "unique" : "modifier";
+    addLine(`u${sectionIndex}l${lineIndex}`, line, group, source === "implicit" ? "implicit" : "explicit");
+  }));
+
   // Allocations use the official explicit stat with a discrete option, never an invented ID.
-  extra("alloc", "skill", item.allocations, "explicit");
-  extra("skill", "skill", item.grantedSkills, "explicit");
-  extra("rune", "rune", item.runes, "rune");
+  item.allocations?.forEach((line, index) => addLine(`alloc${index}`, line, "skill", "explicit"));
+  item.grantedSkills?.forEach((line, index) => addLine(`skill${index}`, line, "skill", "explicit"));
+  item.runes.forEach((line, index) => addLine(`rune${index}`, line, "rune", "rune"));
+  item.enchants.forEach((line, index) => addLine(`enchant${index}`, line, "enchant", "enchant"));
 
   const rows: TradeRow[] = [];
   const modRows: TradeRow[] = lines
@@ -584,7 +598,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
 
 export type Preset = "similar" | "exact" | "base";
 
-const isMod = (r: TradeRow) => r.group === "prefix" || r.group === "suffix";
+const isMod = (r: TradeRow) => r.group === "prefix" || r.group === "suffix" || r.group === "modifier";
 
 /** The tiers ticked by "similar": T`tickTierMin` to T`tickTier`, or the item's `bestTiers` best tiers when it has none of those. */
 export function tickedTiers(rows: TradeRow[], options: TradeOptions): Set<number> {
@@ -599,7 +613,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
   const picks: Picks = {};
   const percent = preset === "exact" ? 100 : Math.min(100, Math.max(1, options.minPercent));
   const tiers = tickedTiers(found.rows, options);
-  const wanted = (r: TradeRow) => (preset === "exact" ? true : r.tier !== undefined && tiers.has(r.tier));
+  const wanted = (r: TradeRow) => preset === "exact" || r.group === "modifier" || (r.tier !== undefined && tiers.has(r.tier));
   const totals = options.totals ?? "total";
   /** A modifier is ticked itself when it counts in nothing, or when the user wants the modifiers too. */
   const ownRow = (r: TradeRow) => !r.partOf?.length || totals !== "total";
@@ -658,6 +672,10 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   const filters: object[] = [];
   const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
+  const statFilter = (target: string, value: { min?: number; max?: number }) => {
+    const [id, option] = target.split("|");
+    return { id, value: option === undefined ? value : { option: Number(option) }, disabled: false };
+  };
   for (const r of found.rows) {
     const p = picks[r.key];
     if (!p?.checked) continue;
@@ -666,11 +684,8 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
     else if (r.target.alts)
-      either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => ({ id, value, disabled: false })) });
-    else {
-      const [id, option] = r.target.id.split("|");
-      filters.push({ id, value: option === undefined ? value : { option: Number(option) }, disabled: false });
-    }
+      either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => statFilter(id, value)) });
+    else filters.push(statFilter(r.target.id, value));
   }
   const byCategory = !!found.category && (!found.resolved || (!found.unique && !options.sameBase));
   const rarity = found.unique ? "unique" : options.rarity && options.rarity !== "any" ? options.rarity : "nonunique";

@@ -76,6 +76,7 @@ function use(downloaded: Stamped) {
     ...d,
     es: d.es ?? BUNDLED.es,
     trade: d.trade ?? modData.trade ?? BUNDLED.trade,
+    tradeAugments: d.tradeAugments ?? modData.tradeAugments ?? BUNDLED.tradeAugments,
     zh: d.zh ?? modData.zh ?? BUNDLED.zh,
   });
   clearModCaches();

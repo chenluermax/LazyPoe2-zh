@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import bundled from "../data/mod-data.json";
 import { itemModText, language } from "../i18n";
 import { ratingText } from "../i18n-gear-rating.zh-TW";
+import { modData, readItem } from "../mod-data";
 import { resolveChinese } from "./chinese";
 import { clipboardRatingFacts, listingRatingFacts, parseGearRatingCopy } from "./gear-rating-facts";
 import { evaluateGear, rateCopiedGear, rateListingGear } from "./gear-rating";
@@ -12,6 +13,7 @@ import {
 import { listingItem } from "./listing-item";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
+import { DEFAULT_TRADE_OPTIONS, presetPicks, tradeQuery, tradeSearch, type Picks } from "./trade";
 
 const data = bundled as unknown as ModData;
 const config = (preset: GearRatingConfig["preset"], options: Partial<GearRatingConfig> = {}): GearRatingConfig =>
@@ -147,6 +149,100 @@ const jewelZh = `物品種類: 珠寶
 增加12%元素異常狀態門檻`;
 
 const part = (rating: ReturnType<typeof rateCopiedGear>, id: string) => rating?.use.parts.find((entry) => entry.id === id);
+
+describe("price checks for ordinary equipment copies", () => {
+  const statFilters = (result: object) => (result as {
+    query: { stats: { filters: { id: string; value: { min?: number; option?: number } }[] }[] };
+  }).query.stats.flatMap(({ filters }) => filters.map(({ id, value }) => ({ id, ...value })));
+
+  it("sends the English bow's copied rolls while keeping socketed runes optional", () => {
+    const item = readItem(arch)!;
+    const { found, query } = tradeSearch(item, modData);
+    expect(found.unknown).toEqual([]);
+    expect(item.mods).toEqual([]);
+    expect(found.rows.filter(({ group }) => group === "modifier")).toHaveLength(8);
+    expect(statFilters(query)).toEqual([
+      { id: "explicit.stat_691932474", min: 60 },
+      { id: "explicit.stat_55876295", min: 8.74 },
+      { id: "explicit.stat_1263695895", min: 15 },
+      { id: "explicit.stat_1509134228", min: 160 },
+      { id: "explicit.stat_3336890334", min: 73 },
+      { id: "explicit.stat_210067635", min: 16 },
+      { id: "explicit.stat_666077204", min: 12 },
+      { id: "explicit.stat_1940865751", min: 28 },
+    ]);
+
+    const runes = found.rows.filter(({ group }) => group === "rune");
+    const defaults = presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS);
+    expect(runes.every(({ key }) => !defaults[key].checked)).toBe(true);
+    const picks: Picks = Object.fromEntries(runes.map(({ key }) => [key, { ...defaults[key], checked: true }]));
+    expect(statFilters(tradeQuery(found, picks, DEFAULT_TRADE_OPTIONS, item))).toEqual([
+      { id: "rune.stat_731403740", min: 5 },
+      { id: "rune.stat_3885405204", min: 1 },
+      { id: "rune.stat_1631975646", min: 20 },
+      { id: "rune.stat_1712188793", min: 8 },
+    ]);
+    expect(tradeSearch(readItem(blast)!, modData).found.rows).toContainEqual(expect.objectContaining({
+      group: "rune", value: 1, target: { kind: "stat", id: "rune.stat_1963398329" },
+    }));
+  });
+
+  it("uses Traditional Chinese modifiers and totals, with separate rune and explicit movement filters", () => {
+    const item = readItem(shoesZh
+      .replace("(符文)", "（符文）")
+      .replace("(工藝)", "（工藝）")
+      .replace("--------\n增加30%移動速度", "增加30%移動速度")
+      .concat("\n（詞綴說明）\n已污染"))!;
+    const { found, query } = tradeSearch(item, modData);
+    expect(item.corrupted).toBe(true);
+    expect(found.base).toBe("Flax Sandals");
+    expect(found.unknown).toEqual([]);
+    expect(statFilters(query)).toEqual(expect.arrayContaining([
+      { id: "pseudo.pseudo_total_elemental_resistance", min: 100 },
+      { id: "explicit.stat_2250533757", min: 30 },
+      { id: "explicit.stat_3299347043", min: 110 },
+      { id: "explicit.stat_3372524247", min: 35 },
+    ]));
+    const byTotal = statFilters(tradeSearch(item, modData, { totals: "total", minPercent: 90 }).query);
+    expect(byTotal).toContainEqual({ id: "pseudo.pseudo_total_life", min: 99 });
+    expect(byTotal.some(({ id }) => id === "explicit.stat_3299347043")).toBe(false);
+    const modsOnly = statFilters(tradeSearch(item, modData, { totals: "mods" }).query);
+    expect(modsOnly.some(({ id }) => id.startsWith("pseudo."))).toBe(false);
+    expect(statFilters(tradeSearch(item, modData, { startTicks: "none" }).query)).toEqual([]);
+
+    const runes = found.rows.filter(({ group }) => group === "rune");
+    const defaults = presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS);
+    const picks: Picks = Object.fromEntries(runes.map(({ key }) => [key, { ...defaults[key], checked: true }]));
+    expect(statFilters(tradeQuery(found, picks, DEFAULT_TRADE_OPTIONS, item))).toEqual([
+      { id: "rune.stat_2250533757", min: 5 },
+      { id: "rune.stat_232299587", min: 10 },
+    ]);
+  });
+
+  it("keeps advanced rolls, tiers and preset selection when runes share the modifier section", () => {
+    const advanced = arch.replace(
+      /\n--------\n\+60 to Accuracy Rating[\s\S]*$/,
+      '\n{ Prefix Modifier "Merciless" (Tier: 1) — Physical }\n160(150-165)% increased Physical Damage\n' +
+      '{ Suffix Modifier "of Rage" (Tier: 4) — Speed }\n16(14-16)% increased Attack Speed',
+    );
+    const { found, query } = tradeSearch(readItem(`Item Class: Bows\n${advanced}`)!, modData, { totals: "mods" });
+    expect(found.unknown).toEqual([]);
+    expect(found.rows.filter(({ group }) => group === "rune")).toHaveLength(4);
+    expect(found.rows.find(({ group }) => group === "prefix")).toMatchObject({ tier: 1, range: [150, 165] });
+    expect(found.rows.find(({ group }) => group === "suffix")).toMatchObject({ tier: 4, range: [14, 16] });
+    expect(statFilters(query)).toEqual([{ id: "explicit.stat_1509134228", min: 160 }]);
+  });
+
+  it("creates equivalent explicit filters for English and Traditional Chinese jewels", () => {
+    const search = (text: string) => tradeSearch(readItem(text)!, modData, { totals: "mods" });
+    const english = search(jewel);
+    const chinese = search(jewelZh);
+    expect(english.found.unknown).toEqual([]);
+    expect(chinese.found.unknown).toEqual([]);
+    expect(statFilters(english.query)).toHaveLength(4);
+    expect(statFilters(chinese.query)).toEqual(statFilters(english.query));
+  });
+});
 
 describe("local gear rating", () => {
   it("handles imported rating rules with malformed values and custom metric names", () => {
