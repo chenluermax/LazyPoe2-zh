@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import bundled from "../data/mod-data.json";
-import { language } from "../i18n";
+import { itemModText, language } from "../i18n";
 import { ratingText } from "../i18n-gear-rating.zh-TW";
 import { resolveChinese } from "./chinese";
 import { clipboardRatingFacts, listingRatingFacts, parseGearRatingCopy } from "./gear-rating-facts";
 import { evaluateGear, rateCopiedGear, rateListingGear } from "./gear-rating";
-import type { CraftTarget, GearRatingConfig, RatingCheck } from "./gear-rating-presets";
+import {
+  RATING_CATEGORIES, RATING_PRESETS, defaultRatingChecks, ratingMetricLabel,
+  type CraftTarget, type GearRatingConfig, type RatingCheck,
+} from "./gear-rating-presets";
 import { listingItem } from "./listing-item";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
@@ -242,6 +245,18 @@ Item Level: 82
     expect(rateListingGear(listing, data, config("jewelBow"))?.use.score).toBe(50);
   });
 
+  it("uses the projectile damage roll instead of the recent-melee duration in both languages", () => {
+    const english = jewel.replace("12% increased Elemental Ailment Threshold",
+      "18% increased Projectile Damage if you've dealt a Melee Hit in the past eight seconds");
+    const traditional = jewelZh.replace("增加12%元素異常狀態門檻",
+      "如果你在過去8秒內以近戰擊中，增加18%則投射物傷害");
+    for (const text of [english, traditional]) {
+      expect(rateCopiedGear(copy(text), data, config("jewelBow"))?.use).toMatchObject({ score: 76.7, status: "complete" });
+      const conditional = config("jewelBow", { flags: { recentMelee: true } });
+      expect(rateCopiedGear(copy(text), data, conditional)?.use).toMatchObject({ score: 89.7, status: "complete" });
+    }
+  });
+
   it("shows partial results for missing listing data and for passive-tree dependent jewels", () => {
     const incomplete = listingItem({
       baseType: "Warmonger Bow", frameType: 2,
@@ -316,6 +331,18 @@ Item Level: 82
       language.value = "zh";
       expect(ratingText("At least {n}/100", { n: 51 })).toBe("至少 51/100");
       expect(ratingText("Craft rating")).toBe("製作分");
+      expect(itemModText(ratingText("constructor"))).toBe("constructor");
+      for (const label of [...Object.values(RATING_CATEGORIES), ...Object.values(RATING_PRESETS)]) {
+        expect(ratingText(label)).not.toBe(label);
+      }
+      for (const preset of Object.keys(RATING_PRESETS) as (keyof typeof RATING_PRESETS)[]) {
+        for (const category of Object.keys(RATING_CATEGORIES) as (keyof typeof RATING_CATEGORIES)[]) {
+          for (const check of defaultRatingChecks(config(preset), category, ["bow", "twohand", "int_armour"])) {
+            const label = ratingMetricLabel(check.metric)!;
+            expect(ratingText(label)).not.toBe(label);
+          }
+        }
+      }
     } finally {
       language.value = "en";
     }

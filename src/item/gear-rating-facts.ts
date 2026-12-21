@@ -64,7 +64,9 @@ const LOCAL_SOURCES: Record<string, ModifierSource> = {
   工藝: "crafted", 已工藝: "crafted", 褻瀆: "desecrated", 已褻瀆: "desecrated",
   固定: "implicit", 附魔: "enchant", 符文: "rune",
 };
+export const RECENT_MELEE_PROJECTILE = "#% increased projectile damage if you've dealt a melee hit in the past eight seconds";
 const FIXED_STATS: Record<string, string> = {
+  "#% increased projectile damage if you've dealt a melee hit in the past # seconds": RECENT_MELEE_PROJECTILE,
   "bow attacks fire an additional arrow": "bow attacks fire # additional arrows",
   "can have # additional crafted modifier": "can have # additional crafted modifiers",
 };
@@ -137,10 +139,12 @@ function candidateIndex(baseName: string, base: BaseDef, data: ModData): Candida
 function normalizedStat(raw: string, data: ModData): RatingStat {
   const clean = raw.normalize("NFKC").replace(SOURCE_MARKER, "").trim();
   const body = clean.replace(BONDED, "");
-  const keys = [...new Set(englishStats(body, data).map((key) => FIXED_STATS[key] ?? key))];
+  const keys = [...new Set(englishStats(body, data).map((key) =>
+    Object.prototype.hasOwnProperty.call(FIXED_STATS, key) ? FIXED_STATS[key] : key))];
   const fixedArrow = /^(?:bow attacks fire an additional arrow|弓的攻擊額外發射一支箭矢)$/iu.test(body);
   if (fixedArrow && !keys.includes("bow attacks fire # additional arrows")) keys.push("bow attacks fire # additional arrows");
-  const { value, range } = lineValue(body);
+  const { value, range } = lineValue(keys.includes(RECENT_MELEE_PROJECTILE) ?
+    body.replace(/(?:在)?過去\s*\d+\s*秒內/u, "") : body);
   const known = indexFor(data).known;
   return {
     text: clean,

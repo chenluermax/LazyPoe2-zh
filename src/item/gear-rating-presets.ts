@@ -1,4 +1,4 @@
-import type { GearCategory } from "./gear-rating-facts";
+import { RECENT_MELEE_PROJECTILE, type GearCategory } from "./gear-rating-facts";
 import type { AffixKind } from "./possible-mods";
 
 export type RatingFlag = "arrows" | "critical" | "bonded" | "companions" | "recentMelee" | "boss";
@@ -299,9 +299,8 @@ const BOW_JEWELS = [
   jewel("#% increased global physical damage", "damage", 0.65), jewel("#% increased accuracy rating with bows", "utility", 0.65),
   jewel("#% increased projectile speed", "utility", 0.65),
   jewel("#% increased critical damage bonus", "damage", 0.65, "critical"),
-  jewel("#% increased projectile damage if you've dealt a melee hit in the past # seconds", "damage", 0.65, "recentMelee"),
+  jewel(RECENT_MELEE_PROJECTILE, "damage", 0.65, "recentMelee"),
   jewel("#% increased damage with hits against rare and unique enemies", "damage", 0.65, "boss"),
-  jewel("companions have #% increased attack speed", "utility", 0.65, "companions"),
 ];
 const SPELL_JEWELS = [
   jewel("#% increased spell damage", "damage"), jewel("#% increased cast speed", "speed"),
@@ -315,7 +314,7 @@ const MINION_JEWELS = [
   jewel("minions have #% increased maximum life", "defence", 0.65), jewel("minions have #% to chaos resistance", "defence", 0.65),
   jewel("minions have #% to all elemental resistances", "defence", 0.65),
   jewel("companions deal #% increased damage", "damage", 1, "companions"),
-  jewel("companions have #% increased attack speed", "speed", 1, "companions"),
+  jewel("companions have #% increased maximum life", "defence", 0.65, "companions"),
 ];
 const DEFENCE_JEWELS = [
   jewel("#% increased maximum energy shield", "defence"), jewel("#% increased armour", "defence"),

@@ -25,6 +25,9 @@ export const GEAR_RATING_ZH_TW: Record<string, string> = {
   "Caster weapons": "施法武器",
   "Quivers": "箭袋",
   "Foci": "法器",
+  "Amulets": "項鍊",
+  "Rings": "戒指",
+  "Belts": "腰帶",
   "Jewels": "珠寶",
   "Main damage type": "主要傷害類型",
   "Main defence": "主要防禦",
@@ -89,6 +92,7 @@ export const GEAR_RATING_ZH_TW: Record<string, string> = {
   "Maximum life": "最大生命",
   "Maximum mana": "最大魔力",
   "Attributes": "能力值",
+  "Accuracy Rating": "命中值",
   "Attack speed": "攻擊速度",
   "Cast speed": "施放速度",
   "Elemental damage with attacks": "攻擊元素傷害",
@@ -105,8 +109,11 @@ export const GEAR_RATING_ZH_TW: Record<string, string> = {
   "Additional arrows": "額外箭矢",
   "Damage gained as extra elemental damage": "獲得額外元素傷害",
   "Companion attack speed": "夥伴攻擊速度",
+  "Critical Damage Bonus": "暴擊傷害加成",
   "Cooldown recovery rate": "冷卻恢復速度",
+  "Spirit": "精魂",
   "Deflection": "偏斜",
+  "Block chance": "格擋機率",
   "Added physical damage to bow attacks": "弓攻擊附加物理傷害",
   "Movement and survival": "移動與生存",
   "Weapon damage and an additional arrow": "武器傷害與額外箭矢",
@@ -121,6 +128,7 @@ export const GEAR_RATING_ZH_TW: Record<string, string> = {
 };
 
 export function ratingText(english: string, vars?: Record<string, string | number>): string {
+  if (Object.prototype.hasOwnProperty.call(Object.prototype, english)) return english;
   const translated = language.value === "zh" ? GEAR_RATING_ZH_TW[english] : undefined;
   if (!translated) return t(english, vars);
   return vars ? translated.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? `{${name}}`)) : translated;

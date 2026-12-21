@@ -58,7 +58,7 @@ export function chineseModText(text: string, zh: ChineseData | undefined): strin
     .split("\n")
     .map((line) => {
       const template = zh.toChinese[statKey(line)];
-      if (!template) return line;
+      if (typeof template !== "string") return line;
       const v = values(line);
       const used = new Set<number>();
       let next = 0;
