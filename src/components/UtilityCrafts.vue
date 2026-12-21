@@ -4,8 +4,9 @@ import type { ParsedItem } from "../item/parser";
 import { utilityData, utilityPreview, thaumaturgicFluxes } from "../item/utility-crafting";
 import { priceLabel, prices, valueLabel } from "../prices";
 import { materialsValue } from "../item/crafting-cost";
+import { t, gameName } from "../i18n";
+import { craftingText } from "../crafting-text";
 import { SPECIALISED_CURRENCIES } from "../item/specialised-crafting";
-import { gameName, t } from "../i18n";
 const props=defineProps<{item:ParsedItem;itemClass?:string;units?:string[];baseName?:string}>();
 const chosen=ref("Artificer's Orb");
 const socketLimit=ref<number | "">("");
@@ -50,11 +51,11 @@ const cost=computed(()=>{
       <label><input v-model="benchUnlocked" type="checkbox" /> {{ t("Assume the required Anvil recipe is unlocked") }}</label>
       <p>{{ t("These inputs only change the preview. They do not change your item or send an action to the game.") }}</p>
     </details>
-    <p>{{ preview.eligible === true ? t("Eligible") : preview.eligible === false ? t("Not eligible") : t("Conditional: required state is not in this copy") }}</p>
-    <p style="white-space: pre-line">{{ t(preview.effect) }}</p>
-    <p>{{ t(preview.limit ?? "") }}</p>
-    <p v-if="preview.materials">{{ t("Recipe: {recipe}", { recipe: preview.materials.map(m=>`${m.count} ${m.name}`).join(' + ') }) }}</p>
-    <p v-if="units?.length">{{ t("Total per use: {cost}", { cost: cost || t("unavailable — price missing") }) }}</p>
+    <p>{{ preview.eligible === true ? t('Eligible') : preview.eligible === false ? t('Not eligible') : t('Conditional: required state is not in this copy') }}</p>
+    <p style="white-space: pre-line">{{ craftingText(preview.effect) }}</p>
+    <p>{{ t(preview.limit ?? '') }}</p>
+    <p v-if="preview.materials">{{ t('Recipe: {list}', { list: preview.materials.map(m=>`${m.count} ${gameName(m.name)}`).join(' + ') }) }}</p>
+    <p v-if="units?.length">{{ t('Total per use: {cost}', { cost: cost || t('unavailable — price missing') }) }}</p>
     <p v-if="preview.replacesQuality">{{ t("The previous catalyst quality type is replaced; it is not stacked.") }}</p>
   </details>
 </template>

@@ -1,4 +1,11 @@
 {
+  "#% reduced merchant prices": "減少#%販售價格",
+  "# additional rooms are revealed on the trial map": "試煉地圖額外揭露#個房間",
+  "monsters deal #% reduced damage": "減少#%怪物造成的傷害",
+  "rare monsters deal #% reduced damage": "稀有怪物減少#%傷害",
+  "bosses deal #% reduced damage": "減少#%頭目傷害",
+  "traps deal #% reduced damage": "減少#%陷阱造成的傷害",
+  "monsters have #% reduced attack, cast and movement speed": "怪物減少#%攻擊、施放、移動速度",
   "#% reduced attribute requirements": "屬性需求降低#%",
   "#% reduced duration of bleeding on you": "你身上的流血持續時間縮短#%",
   "#% reduced poison duration on you": "你身上的中毒持續時間縮短#%",

@@ -5,6 +5,7 @@ import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
 import { t } from "../i18n";
+import LanguagePicker from "./LanguagePicker.vue";
 
 const settings = ref<Settings | null>(null);
 /** Start with Windows: stored by Windows itself (Run key), not in the settings file. */
@@ -21,11 +22,6 @@ async function toggleAutostart() {
   } finally {
     autostart.value = await isEnabled();
   }
-}
-
-async function setLanguage(e: Event) {
-  if (!settings.value) return;
-  settings.value = await saveSettings({ language: (e.target as HTMLSelectElement).value as Settings["language"] });
 }
 
 async function update(change: Partial<Settings["hotCorner"]>) {
@@ -50,13 +46,8 @@ onUnmounted(() => unlisten?.());
 <template>
   <section v-if="settings" class="window-settings">
     <h2>{{ t("Language") }}</h2>
-    <select class="language" :value="settings.language" @change="setLanguage">
-      <option value="auto">{{ t("Automatic (Windows language)") }}</option>
-      <option value="en">English</option>
-      <option value="fr">Français</option>
-      <option value="zh">正體中文</option>
-    </select>
-    <p class="help">{{ t("Items copied from a French or Traditional Chinese game client are read too, whatever this setting.") }}</p>
+    <LanguagePicker />
+    <p class="help">{{ t("Items copied from English, French, Spanish and Traditional Chinese game clients are supported in any interface language.") }}</p>
 
     <h2 class="next">{{ t("Startup and window") }}</h2>
     <label class="check startup">

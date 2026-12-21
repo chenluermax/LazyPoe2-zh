@@ -21,17 +21,17 @@ export interface WeaponStats {
 const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
 const RANGE = new RegExp(String.raw`(${NUMBER})\s*(?:[-–—~～]|到|至)\s*(${NUMBER})`, "g");
 const LINES = {
-  physical: /^(?:Physical Damage|D[ée]g[âa]ts physiques|物理傷害)\s*[:：]\s*(.+)$/i,
+  physical: /^(?:Physical Damage|Daño físico|D[ée]g[âa]ts physiques|物理傷害)\s*[:：]\s*(.+)$/i,
   elemental:
-    /^(?:Elemental Damage|Fire Damage|Cold Damage|Lightning Damage|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)|元素傷害|火焰傷害|冰冷傷害|閃電傷害)\s*[:：]\s*(.+)$/i,
-  chaos: /^(?:Chaos Damage|D[ée]g[âa]ts de chaos|混沌傷害)\s*[:：]\s*(.+)$/i,
-  attacksPerSecond: new RegExp(String.raw`^(?:Attacks per Second|Attaques par seconde|每秒攻擊次數)\s*[:：]\s*(${NUMBER})`, "i"),
+    /^(?:Elemental Damage|Fire Damage|Cold Damage|Lightning Damage|Daño (?:elemental|de fuego|de frío|de rayo)|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)|元素傷害|火焰傷害|冰冷傷害|閃電傷害)\s*[:：]\s*(.+)$/i,
+  chaos: /^(?:Chaos Damage|Daño de caos|D[ée]g[âa]ts de chaos|混沌傷害)\s*[:：]\s*(.+)$/i,
+  attacksPerSecond: new RegExp(String.raw`^(?:Attacks per Second|Ataques por segundo|Attaques par seconde|每秒攻擊次數)\s*[:：]\s*(${NUMBER})`, "i"),
 };
 
 const ELEMENT_LINES: Record<Element, RegExp> = {
-  fire: /^(?:Fire Damage|D[ée]g[âa]ts de feu|火焰傷害)\s*[:：]/i,
-  cold: /^(?:Cold Damage|D[ée]g[âa]ts de froid|冰冷傷害)\s*[:：]/i,
-  lightning: /^(?:Lightning Damage|D[ée]g[âa]ts de foudre|閃電傷害)\s*[:：]/i,
+  fire: /^(?:Fire Damage|Daño de fuego|D[ée]g[âa]ts de feu|火焰傷害)\s*[:：]/i,
+  cold: /^(?:Cold Damage|Daño de frío|D[ée]g[âa]ts de froid|冰冷傷害)\s*[:：]/i,
+  lightning: /^(?:Lightning Damage|Daño de rayo|D[ée]g[âa]ts de foudre|閃電傷害)\s*[:：]/i,
 };
 
 const ranges = (text: string): Range[] =>

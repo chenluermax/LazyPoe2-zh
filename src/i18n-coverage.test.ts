@@ -6,13 +6,12 @@ import { desecratedMods, possibleMods, type ModData } from "./item/possible-mods
 import { CURRENCIES, applyCurrency, omensFor, type Grade } from "./item/currency";
 import { DICTIONARIES, language, t } from "./i18n";
 
-it.each(["fr", "zh"] as const)("every currency message has a %s version", (selectedLanguage) => {
+it.each(["fr", "es", "zh"] as const)("every currency message has a %s version", (selectedLanguage) => {
   language.value = selectedLanguage;
   const data = modData as unknown as ModData;
   const gloves = parseItem(rareGloves)!;
   const items = [gloves, { ...gloves, rarity: "Magic", mods: gloves.mods.slice(0, 1) }, { ...gloves, rarity: "Normal", mods: [] }, { ...gloves, corrupted: true }];
   const missing = new Set<string>();
-  const label = selectedLanguage === "fr" ? "French" : "Traditional Chinese";
   for (const item of items) {
     const possible = possibleMods(item, data)!;
     for (const c of CURRENCIES) {
@@ -31,7 +30,8 @@ it.each(["fr", "zh"] as const)("every currency message has a %s version", (selec
       if (t(c.effect) === c.effect) missing.add(c.effect);
     }
   }
-  expect([...missing], `Missing ${label} messages`).toEqual([]);
+  language.value = "en";
+  expect([...missing], `Missing ${selectedLanguage} messages`).toEqual([]);
 });
 
 it("keeps the French and Traditional Chinese dictionaries aligned with their placeholders", () => {

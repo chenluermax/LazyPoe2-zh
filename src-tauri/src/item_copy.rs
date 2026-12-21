@@ -45,7 +45,9 @@ fn looks_like_item_text(text: &str) -> bool {
         .unwrap_or_default()
         .trim();
     has_item_header(first, "Item Class")
-        || first.starts_with("Classe d")
+        || has_item_header(first, "Classe d'objet")
+        || has_item_header(first, "Classe d’objet")
+        || has_item_header(first, "Clase de objeto")
         || has_item_header(first, "物品種類")
         || has_item_header(first, "物品类别")
 }
@@ -185,6 +187,8 @@ mod tests {
     fn recognises_item_copies_in_supported_languages() {
         assert!(looks_like_item_text("Item Class: Gloves\nRarity: Rare"));
         assert!(looks_like_item_text("Classe d'objet: Gants\nRareté: Rare"));
+        assert!(looks_like_item_text(include_str!("../../src/item/fixtures/rare-dagger-es.txt")));
+        assert!(looks_like_item_text("Classe d’objet : Dagues"));
         assert!(looks_like_item_text("物品種類: 手套\n稀有度: 稀有"));
         assert!(looks_like_item_text("物品種類：手套\n稀有度：稀有"));
         assert!(looks_like_item_text("\u{feff}\u{200b}\n  物品種類 : 手套\n稀有度: 稀有"));
@@ -195,6 +199,8 @@ mod tests {
     fn rejects_text_without_an_item_header() {
         assert!(!looks_like_item_text(""));
         assert!(!looks_like_item_text("hello world"));
+        assert!(!looks_like_item_text("Classe de texte: Exemple"));
+        assert!(!looks_like_item_text("Clase de objeto inventado"));
         assert!(!looks_like_item_text("物品種類手套\n稀有度: 稀有"));
         assert!(!looks_like_item_text(&"長".repeat(475)));
     }
