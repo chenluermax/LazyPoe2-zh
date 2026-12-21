@@ -252,6 +252,35 @@ mod tests {
     }
 
     #[test]
+    fn gear_rating_survives_full_and_profile_backups() {
+        let rating = serde_json::json!({"enabled": true, "preset": "physical", "overrides": {}});
+        let mut saved = Settings::default();
+        saved.map_check.profiles[0].gear_rating = Some(rating.clone());
+        let current = Settings::default();
+        let backups = [
+            Backup {
+                app: "LazyPoe2".into(),
+                kind: "all".into(),
+                settings: Some(serde_json::to_value(&saved).unwrap()),
+                ..Default::default()
+            },
+            Backup {
+                app: "LazyPoe2".into(),
+                kind: "profiles".into(),
+                profiles: Some(saved.map_check.profiles),
+                ..Default::default()
+            },
+        ];
+
+        for backup in backups {
+            let decoded = parse(&serde_json::to_string(&backup).unwrap()).unwrap();
+            let imported = merged(&current, &decoded).unwrap();
+            let imported_profile = imported.map_check.profiles.last().unwrap();
+            assert_eq!(imported_profile.gear_rating.as_ref(), Some(&rating));
+        }
+    }
+
+    #[test]
     fn personal_data_left_out_is_kept_from_this_computer() {
         let mut file = Settings::default();
         file.language = "fr".into();

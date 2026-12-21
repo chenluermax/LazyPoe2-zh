@@ -67,6 +67,7 @@
     "allow-log-message",
     "allow-get-settings",
     "allow-save-settings",
+    "allow-save-gear-rating",
     "allow-supporter-status",
     "allow-debug-status",
     "allow-debug-line",

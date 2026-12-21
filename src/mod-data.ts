@@ -8,6 +8,7 @@ import { clearModCaches, type ModData } from "./item/possible-mods";
 import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
 import { resolveChinese } from "./item/chinese";
+import { parseGearRatingCopy } from "./item/gear-rating-facts";
 import { logMessage } from "./updates";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/chenluermax/LazyPoe2-zh/main/src/data/mod-data.json";
@@ -23,7 +24,7 @@ const BUNDLED = bundled as unknown as Stamped;
 export const modData: Stamped = { ...BUNDLED };
 
 /** Shown in the main window. */
-export const modDataVersion = reactive({ version: BUNDLED.version, date: BUNDLED.generatedAt.slice(0, 10) });
+export const modDataVersion = reactive({ version: BUNDLED.version, date: BUNDLED.generatedAt.slice(0, 10), revision: BUNDLED.generatedAt });
 
 /** Usable by this version: same schema and every field there. */
 function isUsable(d: unknown): d is Stamped {
@@ -80,6 +81,7 @@ function use(downloaded: Stamped) {
   clearModCaches();
   modDataVersion.version = d.version;
   modDataVersion.date = d.generatedAt.slice(0, 10);
+  modDataVersion.revision = d.generatedAt;
 }
 
 /** Newer data downloaded earlier (shared by the main window and the overlay). */
@@ -118,6 +120,6 @@ export async function refreshModData(): Promise<void> {
 
 /** Parses copied item text (English, French or Traditional Chinese game client) against the data in use. */
 export function readItem(text: string): ParsedItem | null {
-  const item = parseItem(text);
+  const item = parseItem(text) ?? parseGearRatingCopy(text, modData);
   return item && resolveChinese(resolveFrench(item, modData), modData);
 }

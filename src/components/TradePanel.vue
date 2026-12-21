@@ -6,14 +6,18 @@ import { latestSearch } from "../item/latest-search";
 import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fetchBoundedBatches, hasListingPrice } from "../item/listing-currency-filter";
 import { listingItem, type ListingItem } from "../item/listing-item";
+import GearRatingDetails from "./GearRatingDetails.vue";
+import { rateCopiedGear, rateListingGear, ratingGradeColor, ratingGradeName } from "../item/gear-rating";
+import type { GearRatingConfig } from "../item/gear-rating-presets";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
-import { modData } from "../mod-data";
+import { modData, modDataVersion } from "../mod-data";
 import { language, t } from "../i18n";
+import { ratingText } from "../i18n-gear-rating.zh-TW";
 import { chineseGameName } from "../item/chinese";
 import type { ParsedItem } from "../item/parser";
 import {
@@ -47,26 +51,37 @@ const props = defineProps<{
   ownLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
   /** Verdicts the listings are coloured by (undefined: not coloured). */
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
+  ratingConfig?: GearRatingConfig;
+  ownRatingConfig?: GearRatingConfig;
+  ratingVerdicts?: boolean;
 }>();
 /** A listing's gear score (undefined: no points apply, or the score is off). */
-const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item ? listingScore(l.item.sections, props.item.itemClass, props.rules, modData.zh) : undefined);
+const scoreOf = (l: { item?: ListingItem }) => (!props.ratingConfig && props.rules && l.item ? listingScore(l.item.sections, props.item.itemClass, props.rules, modData.zh) : undefined);
 /** Each line's points of a listing (for the opened item). */
-const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules, modData.zh) : []);
+const linePoints = (l: { item?: ListingItem }) => (!props.ratingConfig && props.rules && l.item ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules, modData.zh) : []);
 const displayBase = (base: string) => language.value === "zh" ? chineseGameName(base, modData.zh) : base;
 const displayClass = () => props.item.itemClassLabel ??
   (language.value === "zh" ? modData.zh?.classNames?.[props.item.itemClass] : undefined) ?? props.item.itemClass;
-const showScores = computed(() => !!props.rules && hasScores(props.rules));
+const showScores = computed(() => !!props.ratingConfig || (!!props.rules && hasScores(props.rules)));
 /** A listing's verdict (its colour; the worst one dimmed, the best one highlighted). */
 const verdictOf = (l: { item?: ListingItem }) => {
   const s = scoreOf(l);
   return s === undefined || !props.scoreLevels ? undefined : verdict(s, props.scoreLevels);
 };
-function scoreClass(l: { item?: ListingItem }) {
+function scoreClass(l: Listing) {
+  if (props.ratingConfig) {
+    const grade = props.ratingVerdicts ? ratings.value.get(l.id)?.use.grade : undefined;
+    return { high: grade === 3, dim: grade === 0 };
+  }
   const v = verdictOf(l);
   return v ? { high: v.listing === "highlight", dim: v.listing === "dim" } : {};
 }
 /** The verdict's colour on the score badge and the row. */
-function scoreStyle(l: { item?: ListingItem }) {
+function scoreStyle(l: Listing) {
+  if (props.ratingConfig) {
+    const color = props.ratingVerdicts ? ratingGradeColor(ratings.value.get(l.id)?.use.grade) : undefined;
+    return color ? { "--verdict": color } : {};
+  }
   const v = verdictOf(l);
   return v ? { "--verdict": v.color } : {};
 }
@@ -74,10 +89,14 @@ const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: stri
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
 // item view.
-const ownScore = computed(() => (props.ownLevels && props.gradeRules ? itemVerdict(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
+const ownScore = computed(() => (!props.ownRatingConfig && props.ownLevels && props.gradeRules ? itemVerdict(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
+const ownRating = computed(() => {
+  void modDataVersion.revision;
+  return rateCopiedGear(props.item, modData, props.ownRatingConfig);
+});
 const ownGrade = computed(() => (props.gradeRules ? gradeColourOf(itemGrades(props.item, modData, props.gradeRules)) : undefined));
 watch(
-  () => ({ grade: ownGrade.value, score: ownScore.value?.verdict?.color }),
+  () => ({ grade: ownGrade.value, score: ratingGradeColor(ownRating.value?.use.grade) ?? ownScore.value?.verdict?.color }),
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
@@ -255,6 +274,28 @@ interface Listing {
 }
 type SearchResults = { id: string; total: number; ids: string[]; fetched: number; listings: Listing[]; query: string; currency: string; exclusions:string[]; currencyHidden:number; unpriced:number };
 const results = ref<SearchResults | null>(null);
+const minimumRating = ref<number | "">("");
+const ratings = computed(() => {
+  void modDataVersion.revision;
+  return new Map(props.ratingConfig ? (results.value?.listings ?? []).map((listing) =>
+    [listing.id, rateListingGear(listing.item, modData, props.ratingConfig)] as const) : []);
+});
+const visibleListings = computed(() => (results.value?.listings ?? []).filter((listing) => {
+  const rating = ratings.value.get(listing.id)?.use;
+  return !props.ratingConfig || minimumRating.value === "" || rating?.status !== "complete" ||
+    (rating.score ?? 0) >= minimumRating.value;
+}));
+const ratingLabel = (listing: Listing) => {
+  const rating = ratings.value.get(listing.id)?.use;
+  if (!rating || rating.score === undefined) return "–";
+  return rating.status === "partial" ? `${rating.score}+` : String(rating.score);
+};
+const ratingTitle = (listing: Listing) => {
+  const rating = ratings.value.get(listing.id)?.use;
+  if (!rating) return ratingText("Use rating");
+  return rating.grade !== undefined ? ratingText(ratingGradeName(rating.grade)) : rating.issues.map((issue) => ratingText(issue)).join(" · ");
+};
+watch(minimumRating, () => nextTick(() => emit("layout")));
 /** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
 const loggedIn = ref(false);
 invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
@@ -394,6 +435,7 @@ function openListing(l: Listing) {
     <p v-if="ownScore" class="own-score" :style="{ color: ownScore.verdict?.color ?? '#a59d8a' }">
       <b>{{ t("Gear score") }} {{ ownScore.total }}</b><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
     </p>
+    <GearRatingDetails v-if="ownRating" :rating="ownRating" @layout="emit('layout')" />
 
     <div class="presets">
       <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
@@ -540,10 +582,16 @@ function openListing(l: Listing) {
           <span v-if="results.exclusions.length"> · {{ t("{shown} shown · {hidden} currency-excluded · {fetched} IDs fetched. Filtered market total unavailable; bounded results may be partial.", { shown: results.listings.length, hidden: results.currencyHidden, fetched: results.fetched }) }}</span>
           <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
-        <table v-if="results.listings.length">
-          <template v-for="l in results.listings" :key="l.id">
+        <label v-if="ratingConfig && results.listings.length" class="rating-filter">
+          {{ ratingText("Minimum use rating") }}
+          <input v-model.number="minimumRating" type="number" min="0" max="100" placeholder="0" />
+        </label>
+        <p v-if="results.listings.length && !visibleListings.length" class="payment-help">{{ ratingText("No fetched item meets this rating.") }}</p>
+        <table v-if="visibleListings.length">
+          <template v-for="l in visibleListings" :key="l.id">
           <tr :class="{ open: opened[l.id], ...scoreClass(l) }" :style="scoreStyle(l)">
-            <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
+            <td v-if="ratingConfig" class="score" :title="ratingTitle(l)">{{ ratingLabel(l) }}</td>
+            <td v-else-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
             <td class="amount">{{ l.amount }}</td>
             <td class="currency">
               <img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}
@@ -593,6 +641,7 @@ function openListing(l: Listing) {
                   <span v-if="l.item.ilvl" class="ilvl">{{ t("ilvl {n}", { n: l.item.ilvl }) }}</span>
                 </p>
                 <p v-for="(p, i) in l.item.properties" :key="'p' + i" class="prop">{{ p }}</p>
+                <GearRatingDetails v-if="ratings.get(l.id)" :rating="ratings.get(l.id)!" @layout="emit('layout')" />
                 <p v-if="scoreOf(l) !== undefined" class="listed-score" :style="scoreStyle(l)">
                   {{ t("Gear score") }} {{ scoreOf(l) }}<template v-if="verdictOf(l)"> · {{ t(verdictOf(l)!.label) }}</template>
                 </p>
@@ -617,6 +666,8 @@ function openListing(l: Listing) {
 <style scoped>
 .rarity { margin-left: 0.4em; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.3rem; font: inherit; }
 .trade { display: flex; flex-direction: column; gap: 0.3rem; }
+.rating-filter { display: flex; align-items: center; gap: 0.5rem; color: #a59d8a; font-size: 0.86em; }
+.rating-filter input { width: 4.5em; }
 .head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
 .meta { margin: 0.1rem 0 0.2rem; color: #8a8170; font-size: 0.8em; }
 .presets { display: flex; gap: 0.3rem; }

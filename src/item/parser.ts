@@ -76,6 +76,7 @@ export interface ParsedItem {
   /** Allocated notables outside the modifiers (Distorted Amulet). Anointed ones are in `enchants`. */
   allocations?: string[];
   mods: ParsedMod[];
+  untypedModSections?: string[][];
   /** Damage and attack speed, for weapons. */
   weapon?: WeaponStats;
   /** Armour, evasion and energy shield as shown (quality and the item's mods included). */
@@ -268,13 +269,19 @@ export function parseItem(text: string): ParsedItem | null {
   // The properties section comes first, before any modifier.
   if (sections[1] && !sections[1].some((l) => /^\{ /.test(l))) item.properties = [...sections[1]];
   item.weapon = sections[1] ? parseWeaponStats(sections[1]) : undefined;
-  for (const line of sections[1] ?? []) {
-    for (const [key, re] of DEFENCE_LINES) {
-      const m = re.exec(line.trim());
-      if (m) (item.defences ??= {})[key] = Number(m[1]);
+  item.defences = parseDefences(sections[1] ?? []);
+  return item;
+}
+
+export function parseDefences(lines: readonly string[]): Defences | undefined {
+  let defences: Defences | undefined;
+  for (const line of lines) {
+    for (const [key, pattern] of DEFENCE_LINES) {
+      const match = pattern.exec(line.trim());
+      if (match) (defences ??= {})[key] = Number(match[1]);
     }
   }
-  return item;
+  return defences;
 }
 
 function parseSection(section: string[], item: ParsedItem, labels: Labels): void {
@@ -351,7 +358,18 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     item.runes.push(...section.map((l) => stripSuffix(l, " (rune)")));
   } else if (section.every((l) => l.endsWith(" (enchant)"))) {
     item.enchants.push(...section.filter((l) => !anointed.includes(l)).map((l) => stripSuffix(l, " (enchant)")));
+  } else if (isUntypedModSection(section, item, labels)) {
+    (item.untypedModSections ??= []).push(section);
   }
+}
+
+function isUntypedModSection(section: string[], item: ParsedItem, labels: Labels): boolean {
+  if (item.itemLevel === undefined || section.some((line) => labels.itemLevel.test(line))) return false;
+  const metadata = /^(?:(?:Requires|Requirements|Sockets|Quality|需求|插槽|品質|Grants Skill|賦予技能)\s*[:：]|(?:Allocates |配置))/i;
+  return section.some((line) =>
+    !metadata.test(line) &&
+    ![labels.corrupted, labels.sanctified, labels.mirrored, labels.unidentified].some((status) => sameStatus(line, status))
+  );
 }
 
 /** Status lines are exact; tolerate the two common Traditional variants of "corrupted". */

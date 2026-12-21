@@ -33,7 +33,7 @@ function addProfile(copy: boolean) {
   const name = t("Profile {n}", { n: check.value.profiles.length + 1 });
   const p = profile.value;
   const fresh: MapProfile = copy
-    ? { name, brick: [...(p.brick ?? [])], danger: [...p.danger], wanted: [...p.wanted], items: { ...(p.items ?? NO_RULES), rules: [...(p.items?.rules ?? [])] } }
+    ? { ...p, name, brick: [...(p.brick ?? [])], danger: [...p.danger], wanted: [...p.wanted], items: { ...(p.items ?? NO_RULES), rules: [...(p.items?.rules ?? [])] } }
     : { name, brick: [], danger: [], wanted: [], items: { ...NO_RULES, rules: [] } };
   save({ ...check.value, profiles: [...check.value.profiles, fresh], active: check.value.profiles.length });
 }

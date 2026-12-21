@@ -25,7 +25,7 @@ import MarketView from "../components/MarketView.vue";
 import type { ParsedItem } from "../item/parser";
 import type { ItemCopyEvent } from "../events";
 import { modData, modDataVersion, readItem, refreshModData } from "../mod-data";
-import { profileRules, saveProfileRules } from "../profiles";
+import { profileGearRating, profileRules, saveProfileRules } from "../profiles";
 
 const item = ref<ParsedItem | null>(null);
 // Each item shown: prices refreshed if they're over an hour old (one request at most).
@@ -226,6 +226,7 @@ onUnmounted(() => {
     <ItemView v-else-if="item" :item="item" currency-bar :default-currencies="settings?.defaultCurrencies" :multi-currency="settings?.currencyMulti" :show-chances="settings?.showChances"
       :price-units="settings?.prices?.enabled ? settings.prices.units : []"
       :rules="profileRules(settings)"
+      :rating-config="!scoreSkipped(item, settings?.itemCheck?.scoreSkip) ? profileGearRating(settings) : undefined"
       :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
       :my-gear="settings?.myGear"
       :item-text="itemText"

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import GameTerms from "./GameTerms.vue";
+import GearRatingDetails from "./GearRatingDetails.vue";
 import UtilityCrafts from "./UtilityCrafts.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
-import { modData, readItem } from "../mod-data";
+import { modData, modDataVersion, readItem } from "../mod-data";
+import { rateCopiedGear, ratingGradeColor } from "../item/gear-rating";
+import type { GearRatingConfig } from "../item/gear-rating-presets";
 import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
 import { gameName, itemModText, language, t } from "../i18n";
+import { ratingText } from "../i18n-gear-rating.zh-TW";
 import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, isSimpleCopy, type ParsedItem } from "../item/parser";
@@ -66,6 +70,7 @@ const props = withDefaults(
     rules?: ItemRules;
     /** Gear score verdicts (undefined: the score isn't shown). */
     scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string }[];
+    ratingConfig?: GearRatingConfig;
     /** The user's own gear, saved by hand (slot → item text), to compare with. */
     myGear?: Record<string, string>;
     /** Weapon sets: only the set in use is compared with ("swap"), or both. */
@@ -93,12 +98,16 @@ const emit = defineEmits<{
 
 // Gear score: the sum of the modifiers' points by the profile's rules, with its verdict.
 const score = computed(() => {
-  if (!props.scoreLevels || !hasScores(props.rules)) return undefined;
+  if (props.ratingConfig || !props.scoreLevels || !hasScores(props.rules)) return undefined;
   const result = itemScore(props.item, modData, props.rules);
   // No modifier with a known tier (a plain copy, a normal item): nothing to score.
   return result.parts.some((p) => p !== undefined) ? result : undefined;
 });
 const scoreVerdict = computed(() => (score.value && props.scoreLevels ? verdict(score.value.total, props.scoreLevels) : undefined));
+const rating = computed(() => {
+  void modDataVersion.revision;
+  return rateCopiedGear(props.item, modData, props.ratingConfig);
+});
 
 // My gear: saved by hand from a copy in game (never read from the game: GGG's rules), one per
 // slot (three rings: the Ritualist's third ring), and compared with the item shown.
@@ -137,6 +146,13 @@ const allocated = computed(() => [...(props.item.allocations ?? []), ...props.it
 const effectRows = computed(() => mine.value ? compareEffects(props.item, mine.value, modData) : []);
 const effectGroups = computed(() => groupEffects(effectRows.value));
 const mineScore = computed(() => (mine.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
+const mineRating = computed(() => mine.value && rating.value ? rateCopiedGear(mine.value, modData, props.ratingConfig) : undefined);
+const comparableRating = computed(() => {
+  const here = rating.value?.use;
+  const saved = mineRating.value?.use;
+  if (here?.status !== "complete" || saved?.status !== "complete" || here.score === undefined || saved.score === undefined) return;
+  return { here: here.score, saved: saved.score, diff: Math.round((here.score - saved.score) * 10) / 10 };
+});
 /** Weapon, defence and total values of both items, side by side (the price check's rows). */
 const compareRows = computed(() => (mine.value ? compareTotals(props.item, mine.value, modData) : []));
 /** The compare shortcut: the first saved slot's comparison, or the notice that none is saved. */
@@ -674,7 +690,7 @@ const dpsTitle = computed(() =>
 
 // The item's colours for the overlay's title bar or border (after everything they read).
 watch(
-  () => ({ grade: gradeColour.value, score: score.value ? scoreVerdict.value?.color : undefined }),
+  () => ({ grade: gradeColour.value, score: ratingGradeColor(rating.value?.use.grade) ?? scoreVerdict.value?.color }),
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
@@ -722,6 +738,7 @@ onUnmounted(() => headObserver.disconnect());
     <p v-if="score" class="gear-score" :style="{ color: scoreVerdict?.color ?? '#a59d8a' }">
       <b>{{ t("Gear score") }} {{ score.total }}</b><template v-if="scoreVerdict"> · {{ t(scoreVerdict.label) }}</template>
     </p>
+    <GearRatingDetails v-if="rating" :rating="rating" @layout="emit('layout')" />
     <div v-if="gearSlots.length && itemText" class="my-gear">
       <span v-if="savedHere" class="saved-here">✓ {{ t("Saved as my gear ({slot})", { slot: slotLabel(savedHere) }) }}</span>
       <template v-for="slot in gearSlots" :key="slot">
@@ -761,6 +778,12 @@ onUnmounted(() => headObserver.disconnect());
         <span>{{ t("This item") }}</span>
         <span>{{ t("Mine: {name}", { name: mine.nameLabel ?? mine.name ?? mine.baseLabel ?? mine.baseType }) }}</span>
       </p>
+      <p v-if="comparableRating" class="compare-row score-row">
+        <span class="label">{{ ratingText("Use rating") }}</span>
+        <b>{{ comparableRating.here }}</b><b>{{ comparableRating.saved }}</b>
+        <span class="diff" :class="{ up: comparableRating.diff > 0, down: comparableRating.diff < 0 }">{{ signed(comparableRating.diff) }}</span>
+      </p>
+      <p v-else-if="rating && mineRating" class="effect">{{ ratingText("A rating difference needs two complete scores.") }}</p>
       <p v-if="score && mineScore" class="compare-row score-row">
         <span class="label">{{ t("Gear score") }}</span>
         <b>{{ score.total }}</b><b>{{ mineScore.total }}</b>
@@ -779,7 +802,7 @@ onUnmounted(() => headObserver.disconnect());
         </p>
       </section>
       <p v-if="effectRows.length" class="manual">{{ t("Changes show This item − Mine, not whether an effect is better. No character DPS or recovery is inferred.") }}</p>
-      <p v-if="!compareRows.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
+      <p v-if="!compareRows.length && !effectRows.length && !mineScore && !mineRating" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
       <p class="manual">{{ t(MANUAL) }}</p>
     </div>
     <p v-if="dps && !hidden.includes('dps')" class="dps" :title="dpsTitle">

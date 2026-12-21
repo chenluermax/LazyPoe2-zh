@@ -22,6 +22,13 @@ export interface ListingItem {
   /** "Quality: +12%", "Evasion Rating: 422"… */
   properties: string[];
   sections: ListingSection[];
+  rarity?: "Normal" | "Magic" | "Rare" | "Unique";
+  unidentified?: boolean;
+  mirrored?: boolean;
+  sanctified?: boolean;
+  canonicalBase?: string;
+  hasModifierData?: boolean;
+  modifierGroups?: { kind: ListingSection["kind"]; lines: ListingLine[]; grouped: boolean }[];
 }
 
 /** "[Evasion|Evasion] Rating" → "Evasion Rating", "[Physical] Damage" → "Physical Damage". */
@@ -39,15 +46,16 @@ const SECTIONS: [ListingSection["kind"], string][] = [
   ["crafted", "craftedMods"],
 ];
 
-function modLines(raw: unknown): ListingLine[] {
+function modGroups(raw: unknown): { lines: ListingLine[]; grouped: boolean }[] {
   if (!Array.isArray(raw)) return [];
-  return raw.flatMap((m): ListingLine[] => {
-    if (typeof m === "string") return plainText(m).split("\n").map((text) => ({ text }));
+  return raw.flatMap((m) => {
+    if (typeof m === "string") return [{ lines: plainText(m).split("\n").map((text) => ({ text })), grouped: m.includes("\n") }];
     if (!m || typeof m.description !== "string") return [];
     const tier: string | undefined = m.mods?.[0]?.tier || undefined;
-    return plainText(m.description)
+    const lines = plainText(m.description)
       .split("\n")
       .map((text, i) => (i === 0 && tier ? { text, tier } : { text }));
+    return [{ lines, grouped: Array.isArray(m.mods) && m.mods.length === 1 }];
   });
 }
 
@@ -63,12 +71,23 @@ function property(p: any): string | undefined {
 export function listingItem(item: any): ListingItem | undefined {
   if (!item || typeof item !== "object") return undefined;
   const base = plainText(String(item.typeLine || item.baseType || ""));
+  const groups = SECTIONS.map(([kind, key]) => ({ kind, groups: modGroups(item[key]) }));
+  const rarities = ["Normal", "Magic", "Rare", "Unique"] as const;
+  const rarity = rarities.find((value) => value.toLowerCase() === String(item.rarity ?? "").toLowerCase()) ??
+    (typeof item.frameType === "number" ? rarities[item.frameType] : undefined);
   return {
     name: plainText(String(item.name || "")),
     base,
     ilvl: typeof item.ilvl === "number" ? item.ilvl : undefined,
     corrupted: !!item.corrupted,
     properties: (Array.isArray(item.properties) ? item.properties : []).map(property).filter((x: string | undefined): x is string => !!x),
-    sections: SECTIONS.map(([kind, key]) => ({ kind, lines: modLines(item[key]) })).filter((s) => s.lines.length),
+    sections: groups.map(({ kind, groups }) => ({ kind, lines: groups.flatMap((group) => group.lines) })).filter((section) => section.lines.length),
+    modifierGroups: groups.flatMap(({ kind, groups }) => groups.map((group) => ({ kind, ...group }))),
+    canonicalBase: typeof item.baseType === "string" ? plainText(item.baseType) : undefined,
+    hasModifierData: SECTIONS.some(([kind, key]) => kind !== "rune" && kind !== "enchant" && kind !== "implicit" && Array.isArray(item[key])),
+    rarity,
+    unidentified: item.identified === false,
+    mirrored: item.mirrored === true || item.duplicated === true,
+    sanctified: item.sanctified === true,
   };
 }

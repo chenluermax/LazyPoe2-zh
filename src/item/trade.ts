@@ -209,7 +209,7 @@ const num = (s: string) => Number(s.replace(",", "."));
  * The value the trade site compares (the average for "Adds X to Y") and the tier's roll range.
  * A minus sign counts ("-13% to Cold Resistance"), but not the dash of "1-3" after a digit.
  */
-function lineValue(line: string): { value?: number; range?: [number, number] } {
+export function lineValue(line: string): { value?: number; range?: [number, number] } {
   const normalized = line
     .normalize("NFKC")
     // The Chinese client may write ranges as "33到38": normalise parenthesised ranges first.
@@ -381,7 +381,7 @@ export const RESISTANCES = [...ELEMENTS, "chaos"] as const;
 export type Resistance = (typeof RESISTANCES)[number];
 
 /** A line's stats in English, without its numbers nor what the game adds after it ("(rune)"…). */
-function englishStats(line: string, data: ModData): string[] {
+export function englishStats(line: string, data: ModData): string[] {
   const bare = line
     .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable|無法變動的值|無法使用的值)$/i, "")
     .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");

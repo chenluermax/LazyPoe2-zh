@@ -34,6 +34,7 @@ const COMMANDS: &[&str] = &[
     "import_apply",
     "get_settings",
     "save_settings",
+    "save_gear_rating",
     "log_message",
     "report_crash",
     "take_pending_crash",

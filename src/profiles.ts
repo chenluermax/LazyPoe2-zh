@@ -3,12 +3,19 @@
 
 import { activeProfile, withProfile } from "./item/map-check";
 import { NO_RULES, type ItemRules } from "./item/item-rules";
+import { isRatingEnabled, type GearRatingConfig } from "./item/gear-rating-presets";
 import { getSettings, saveSettings, type Settings } from "./settings";
 
 /** The active profile's item rules, or undefined when the item check is off. */
 export function profileRules(settings: Settings | null | undefined): ItemRules | undefined {
   if (!settings?.mapCheck || settings.itemCheck?.enabled === false) return undefined;
   return activeProfile(settings.mapCheck).items ?? NO_RULES;
+}
+
+export function profileGearRating(settings: Settings | null | undefined): GearRatingConfig | undefined {
+  if (!settings?.mapCheck || settings.itemCheck?.enabled === false) return undefined;
+  const config = activeProfile(settings.mapCheck).gearRating;
+  return isRatingEnabled(config) ? config : undefined;
 }
 
 /** Saves the active profile's item rules over the settings as they are now; returns them. */

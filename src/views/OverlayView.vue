@@ -10,7 +10,7 @@ import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import MapCheckView from "../components/MapCheckView.vue";
 import { isMapItem } from "../item/map-check";
-import { profileRules, saveProfileRules } from "../profiles";
+import { profileGearRating, profileRules, saveProfileRules } from "../profiles";
 import type { MapCheck } from "../settings";
 import { inList, matchNames, matchScreen, noteAnchor, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { screenFamilies } from "../item/screen-families";
@@ -723,6 +723,9 @@ async function searchTrade() {
       :league="league"
       :rules="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
       :grade-rules="profileRules(settings)"
+      :rating-config="!scoreSkipped(item, settings?.itemCheck?.tradeSkip) ? profileGearRating(settings) : undefined"
+      :own-rating-config="!scoreSkipped(item, settings?.itemCheck?.scoreSkip) ? profileGearRating(settings) : undefined"
+      :rating-verdicts="settings?.itemCheck?.tradeVerdicts !== false"
       :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
       @frame="(c) => (frameColours = c)"
       :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
@@ -736,6 +739,7 @@ async function searchTrade() {
       :hidden="settings?.overlay.hiddenSections"
       :show-chances="settings?.showChances"
       :rules="profileRules(settings)"
+      :rating-config="!scoreSkipped(item, settings?.itemCheck?.scoreSkip) ? profileGearRating(settings) : undefined"
       :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
       :my-gear="settings?.myGear"
       :item-text="itemText"

@@ -4,8 +4,11 @@
 // (the same rules as clicking a tier in the overlay).
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { applyChanges, getSettings, saveSettings, type Changes, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
-import { modData, readItem } from "../mod-data";
+import { applyChanges, getSettings, saveGearRating, saveSettings, type Changes, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
+import { modData, modDataVersion, readItem } from "../mod-data";
+import GearRatingSettings from "./GearRatingSettings.vue";
+import { rateCopiedGear, ratingGradeColor, ratingGradeName } from "../item/gear-rating";
+import { isRatingEnabled, type GearRatingConfig } from "../item/gear-rating-presets";
 import { frenchModText } from "../item/french";
 import { chineseModText } from "../item/chinese";
 import { activeProfile, withProfile } from "../item/map-check";
@@ -14,6 +17,7 @@ import TierMarks from "./TierMarks.vue";
 import { WEAPON_SLOTS, inactiveSlot, slotTitle } from "../item/gear-slots";
 import { remembered } from "../options-place";
 import { language, t } from "../i18n";
+import { ratingText } from "../i18n-gear-rating.zh-TW";
 
 const settings = ref<Settings | null>(null);
 const search = remembered("items.search", "");
@@ -71,6 +75,23 @@ async function saveRules(next: ItemRules) {
   if (!settings.value) return;
   await save({ mapCheck: { profiles: withProfile(check.value, { ...profile.value, items: next }).profiles } });
 }
+const ratingSaving = ref(false);
+const ratingSaveError = ref(false);
+async function saveRating(next: GearRatingConfig) {
+  if (!settings.value) return;
+  const name = profile.value.name;
+  const index = check.value.profiles.indexOf(profile.value);
+  if (index < 0) return;
+  ratingSaving.value = true;
+  ratingSaveError.value = false;
+  try {
+    settings.value = await saveGearRating(index, name, next);
+  } catch {
+    ratingSaveError.value = true;
+  } finally {
+    ratingSaving.value = false;
+  }
+}
 async function saveEnabled(enabled: boolean) {
   await save({ itemCheck: { enabled } });
 }
@@ -123,12 +144,16 @@ function setLevel(i: number, change: Partial<ScoreLevel>) {
   saveScore({ levels: next });
 }
 /** The saved gear ("This is my gear"), by slot, with each item's name to show. */
-const myGear = computed(() =>
-  Object.entries(settings.value?.myGear ?? {})
+const myGear = computed(() => {
+  void modDataVersion.revision;
+  const config = settings.value?.itemCheck?.enabled !== false ? profile.value.gearRating : undefined;
+  return Object.entries(settings.value?.myGear ?? {})
     .map(([slot, text]) => {
       const item = readItem(text);
-      // Its gear score and verdict, as the overlay shows them (none for uniques).
-      const scored = item && settings.value?.itemCheck?.showScore && !scoreSkipped(item, settings.value.itemCheck.scoreSkip) ? itemVerdict(item, modData, rules.value, levels.value) : undefined;
+      const included = item && !scoreSkipped(item, settings.value?.itemCheck?.scoreSkip);
+      const rated = included ? rateCopiedGear(item, modData, config)?.use : undefined;
+      const scored = included && !isRatingEnabled(config) && settings.value?.itemCheck?.showScore ?
+        itemVerdict(item, modData, rules.value, levels.value) : undefined;
       const inactive = inactiveSlot(slot, settings.value?.itemCheck?.weaponSets, settings.value?.itemCheck?.activeSet);
       return {
         slot,
@@ -136,11 +161,12 @@ const myGear = computed(() =>
         base: item?.name ? item.baseLabel ?? item.baseType : "",
         rarity: item?.rarity ?? "",
         scored,
+        rated,
         inactive,
       };
     })
-    .sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot) || a.slot.localeCompare(b.slot)),
-);
+    .sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot) || a.slot.localeCompare(b.slot));
+});
 /** Weapon sets first (set 1, then set 2), then the rest by name. */
 const slotOrder = (slot: string) => {
   const i = WEAPON_SLOTS.indexOf(slot);
@@ -228,6 +254,10 @@ onUnmounted(() => unlisten?.());
         <li v-for="g in myGear" :key="g.slot" :class="{ inactive: g.inactive }" :title="g.inactive ? t('Weapon set not in use: left out of the total') : ''">
           <span class="slot">{{ slotName(g.slot) }}</span>
           <span class="item" :class="g.rarity.toLowerCase()">{{ g.name }}<span v-if="g.base" class="base"> · {{ g.base }}</span></span>
+          <span v-if="g.rated?.score !== undefined" class="gear-pts" :style="{ color: ratingGradeColor(g.rated.grade) }"
+            :title="g.rated.grade === undefined ? g.rated.issues.map((issue) => ratingText(issue)).join(' · ') : ratingText(ratingGradeName(g.rated.grade))">
+            {{ g.rated.score }}{{ g.rated.status === 'partial' ? '+' : '' }}/100
+          </span>
           <span v-if="g.scored" class="gear-pts" :style="{ color: g.scored.verdict?.color }" :title="g.scored.verdict ? t(g.scored.verdict.label) : ''">{{ g.scored.total }}</span>
           <button type="button" :title="t('Forget this item (save another one from the overlay)')" @click="removeGear(g.slot)">✕</button>
         </li>
@@ -255,6 +285,10 @@ onUnmounted(() => unlisten?.());
       <button v-if="myGear.length > 1" type="button" class="clear" @click="removeGear(null)">{{ t("Remove all") }}</button>
     </div>
     <template v-if="settings.itemCheck?.enabled !== false">
+      <fieldset class="rating-fieldset" :disabled="ratingSaving">
+        <GearRatingSettings :config="profile.gearRating" @change="saveRating" />
+      </fieldset>
+      <p v-if="ratingSaveError" role="alert">{{ t("Settings could not be saved. Please try again.") }}</p>
       <div class="score-options">
         <label class="check">
           <input type="checkbox" :checked="!!settings.itemCheck?.showScore" @change="saveScore({ showScore: !settings.itemCheck?.showScore })" />
@@ -449,6 +483,7 @@ input.search { width: 14rem; }
   background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 3px; cursor: pointer; font: inherit; padding: 0 0.4rem;
 }
 .my-gear button:hover { color: #ff8a8a; border-color: #7a2a30; }
+.rating-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .score-options { margin: 0.5rem 0; padding: 0.4rem 0.6rem; border: 1px solid #2a3a44; border-radius: 4px; }
 .levels { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; margin: 0.4rem 0 0 1.6rem; color: #c9c2ad; }
 .level { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; max-width: 100%; }

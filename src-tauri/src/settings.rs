@@ -264,6 +264,8 @@ pub struct MapProfile {
     pub wanted: Vec<String>,
     /// Item check: the tiers wanted on each modifier family.
     pub items: ItemRules,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gear_rating: Option<serde_json::Value>,
 }
 
 /// Item check rules: "global" (one rule per modifier), "exceptions" (global, and some by item
@@ -420,7 +422,7 @@ impl Default for ItemCheck {
 
 impl Default for MapProfile {
     fn default() -> Self {
-        Self { name: "Default".into(), brick: Vec::new(), danger: Vec::new(), wanted: Vec::new(), items: ItemRules::default() }
+        Self { name: "Default".into(), brick: Vec::new(), danger: Vec::new(), wanted: Vec::new(), items: ItemRules::default(), gear_rating: None }
     }
 }
 
@@ -768,6 +770,19 @@ pub fn save_settings(app: AppHandle, changes: serde_json::Value) -> Result<Setti
     update(&app, |settings| apply_changes(settings, changes))
 }
 
+fn update_profile_gear_rating(settings: &mut Settings, index: usize, name: &str, rating: serde_json::Value) -> Result<(), String> {
+    let profile = settings.map_check.profiles.get_mut(index)
+        .filter(|profile| profile.name == name)
+        .ok_or_else(|| "The selected build profile changed.".to_string())?;
+    profile.gear_rating = Some(rating);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save_gear_rating(app: AppHandle, index: usize, name: String, rating: serde_json::Value) -> Result<Settings, String> {
+    update(&app, |settings| update_profile_gear_rating(settings, index, &name, rating))
+}
+
 /// Changes the settings as they are now: saved to disk, then the in-memory copy updated and the
 /// windows told. The only way to change them, so that no change undoes another.
 pub fn update(app: &AppHandle, change: impl FnOnce(&mut Settings) -> Result<(), String>) -> Result<Settings, String> {
@@ -827,6 +842,24 @@ fn write_settings(path: &Path, settings: &Settings) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gear_rating_update_checks_the_selected_profile() {
+        let mut settings = Settings::default();
+        settings.map_check.profiles.push(MapProfile {
+            name: "Ranger".into(),
+            ..Default::default()
+        });
+        let rating = serde_json::json!({"enabled": true, "preset": "physical"});
+
+        assert!(update_profile_gear_rating(&mut settings, 0, "Ranger", rating.clone()).is_err());
+        assert!(update_profile_gear_rating(&mut settings, 2, "Ranger", rating.clone()).is_err());
+        assert!(settings.map_check.profiles.iter().all(|profile| profile.gear_rating.is_none()));
+
+        update_profile_gear_rating(&mut settings, 1, "Ranger", rating.clone()).unwrap();
+        assert!(settings.map_check.profiles[0].gear_rating.is_none());
+        assert_eq!(settings.map_check.profiles[1].gear_rating, Some(rating));
+    }
 
     #[test]
     fn notepad_survives_disk_restart_without_changing_text() {

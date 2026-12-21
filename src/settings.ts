@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CurrencyId } from "./item/currency";
 import type { ItemRules } from "./item/item-rules";
+import type { GearRatingConfig } from "./item/gear-rating-presets";
 import type { AlwaysTick, RarityFilter, StartTicks, TotalsMode, UniqueTicks } from "./item/trade";
 
 export interface Binding {
@@ -52,6 +53,7 @@ export interface MapProfile {
   wanted: string[];
   /** Item check: tiers wanted by modifier family. Missing in settings saved before it existed. */
   items?: ItemRules;
+  gearRating?: GearRatingConfig;
 }
 export interface MapCheck {
   enabled: boolean;
@@ -212,6 +214,8 @@ export type Changes<T> = T extends readonly unknown[] ? T : T extends object ? {
 
 /** Saves these settings over the ones as they are now (never a whole copy, which may be old); returns them all. */
 export const saveSettings = (changes: Changes<Settings>) => invoke<Settings>("save_settings", { changes });
+export const saveGearRating = (index: number, name: string, rating: GearRatingConfig) =>
+  invoke<Settings>("save_gear_rating", { index, name, rating });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
