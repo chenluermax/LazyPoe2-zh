@@ -1,8 +1,8 @@
 //! Copies the hovered item's text from Path of Exile 2.
 //!
-//! GGG compliance: one user key press triggers exactly one in-game action,
-//! the game's own item copy (Ctrl+C, advanced text included), and the clipboard is read once:
-//! "Reading from the screen or clipboard may only be performed once per manual key press."
+//! GGG compliance: one user key press triggers the game's own item copy (Ctrl+C, advanced text
+//! included; sent once more only when the first copy produced nothing), and the clipboard is read
+//! once: "Reading from the screen or clipboard may only be performed once per manual key press."
 //! We never read game memory or network traffic; the only data source is the clipboard.
 //!
 //! The copy is detected with Windows' clipboard sequence number, which goes up whenever
@@ -24,6 +24,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use crate::win::is_key_down;
 
 const COPY_TIMEOUT: Duration = Duration::from_millis(1000);
+/// How long the first Ctrl+C (sent as Exiled Exchange 2 does, with the shortcut's Alt still down)
+/// gets before the held modifiers are let go and Ctrl+C is sent once more.
+const FIRST_ATTEMPT: Duration = Duration::from_millis(350);
 /// How often the sequence number (not the clipboard) is checked.
 const SEQUENCE_POLL: Duration = Duration::from_millis(10);
 /// Once the number moved, how long it must hold still (the game done writing) before the one read.
@@ -63,22 +66,36 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
 
     crate::hotkeys::forget_released_keys();
     release_held(shortcut_keys)?;
-    send_copy()?;
+    crate::debug::line(format!(
+        "[copy] modifier state before Ctrl+C: Ctrl={}, Alt={}, Shift={}",
+        is_key_down(VK_CONTROL),
+        is_key_down(VK_MENU),
+        is_key_down(VK_SHIFT)
+    ));
+    // First attempt, as Exiled Exchange 2 does: Ctrl+C while the shortcut's own modifiers stay
+    // down. Releasing Alt first makes the game re-render the item's tooltip, and the tooltip can
+    // be gone by the time the copy arrives.
+    send_copy(false)?;
 
     let started = Instant::now();
     // SAFETY: as above.
-    let mut seen = unsafe { GetClipboardSequenceNumber() };
-    while seen == before {
-        if started.elapsed() > COPY_TIMEOUT {
-            crate::log::line(format!(
-                "Mod check: the game copied nothing in {} ms after Ctrl+C was sent (sequence {before}). Check the cursor is over an item; if the game runs as administrator, run LazyPoe2 as administrator too.",
-                COPY_TIMEOUT.as_millis()
-            ));
-            return Err("No item text on the clipboard (is the cursor over an item?)".to_string());
-        }
-        sleep(SEQUENCE_POLL);
-        // SAFETY: as above.
-        seen = unsafe { GetClipboardSequenceNumber() };
+    let mut seen = wait_for_change(before, started + FIRST_ATTEMPT);
+    if seen == before {
+        crate::debug::line(format!(
+            "[copy] no clipboard change {} ms after Ctrl+C with the shortcut's modifiers held; releasing Alt/Shift and sending Ctrl+C again (sequence {before})",
+            FIRST_ATTEMPT.as_millis()
+        ));
+        // Some items ignore the chord while Alt is down: let the held modifiers go and press
+        // plain Ctrl+C once more. The clipboard is still read only once, at the end.
+        send_copy(true)?;
+        seen = wait_for_change(before, started + COPY_TIMEOUT);
+    }
+    if seen == before {
+        crate::log::line(format!(
+            "Mod check: the game copied nothing in {} ms after Ctrl+C was sent twice (once with the shortcut's modifiers held, once released; sequence {before}). Check the cursor is over an item; if the game runs as administrator, run LazyPoe2 as administrator too.",
+            COPY_TIMEOUT.as_millis()
+        ));
+        return Err("No item text on the clipboard (is the cursor over an item?)".to_string());
     }
     // The game may write in several steps (a long unique): wait until the number holds still.
     let mut still = Instant::now();
@@ -116,6 +133,18 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
     }
 }
 
+/// Waits until the clipboard sequence number moves or `deadline` passes; checks the number only.
+fn wait_for_change(before: u32, deadline: Instant) -> u32 {
+    // SAFETY: plain Windows call, no arguments.
+    let mut seen = unsafe { GetClipboardSequenceNumber() };
+    while seen == before && Instant::now() < deadline {
+        sleep(SEQUENCE_POLL);
+        // SAFETY: as above.
+        seen = unsafe { GetClipboardSequenceNumber() };
+    }
+    seen
+}
+
 /// Time between the injected key events. Sent all at once, the game (which reads the keyboard
 /// once per frame) can miss the Alt release: it then believes Alt is still held and leaves the
 /// item's detailed tooltip open and stuck. Same keys, same single copy, just spaced out.
@@ -134,17 +163,18 @@ fn release_held(keys: &[u16]) -> Result<(), String> {
     Ok(())
 }
 
-/// Presses Ctrl+C once, as Exiled Exchange 2 does: the game now puts the advanced text (modifier
-/// headers, tiers, ranges) in its plain copy, and it answers Ctrl+C on items where it ignores
-/// Ctrl+Alt+C (a Vaal unique such as Zerphi's Genesis). Alt and Shift still held from the user's
-/// shortcut (Alt + V) are released first, else the game would get Ctrl+Alt+C again; a held Ctrl is
-/// reused and left down.
-fn send_copy() -> Result<(), String> {
+/// Presses Ctrl+C once. A held Ctrl is reused and left down. `release_modifiers` lets go of Alt and
+/// Shift still held from the user's shortcut (Alt + V) first: the game now puts the advanced text
+/// in its plain copy and answers Ctrl+C on items where it ignores Ctrl+Alt+C (a Vaal unique such
+/// as Zerphi's Genesis).
+fn send_copy(release_modifiers: bool) -> Result<(), String> {
     let mut inputs = Vec::new();
-    for (generic, sides) in [(VK_SHIFT, [VK_LSHIFT, VK_RSHIFT]), (VK_MENU, [VK_LMENU, VK_RMENU])] {
-        for vk in held_modifier(generic, sides) {
-            crate::hotkeys::released_by_copy(generic.0);
-            inputs.push(key(vk, true));
+    if release_modifiers {
+        for (generic, sides) in [(VK_SHIFT, [VK_LSHIFT, VK_RSHIFT]), (VK_MENU, [VK_LMENU, VK_RMENU])] {
+            for vk in held_modifier(generic, sides) {
+                crate::hotkeys::released_by_copy(generic.0);
+                inputs.push(key(vk, true));
+            }
         }
     }
     let ctrl_sides = held_modifier(VK_CONTROL, [VK_LCONTROL, VK_RCONTROL]);
@@ -164,7 +194,10 @@ fn send_copy() -> Result<(), String> {
         }
         send_inputs(std::slice::from_ref(input))?;
     }
-    crate::debug::line(format!("[copy] Ctrl+C injected ({} key events).", inputs.len()));
+    crate::debug::line(format!(
+        "[copy] Ctrl+C injected ({} key events, modifiers released: {release_modifiers}).",
+        inputs.len()
+    ));
     Ok(())
 }
 

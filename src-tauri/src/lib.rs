@@ -363,6 +363,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             log::init(&handle);
+            debug::reset_stale();
             log::line(format!("LazyPoe2 {} started.", handle.package_info().version));
             crash::install(&handle);
             trade_session::delete_old_login(&handle);

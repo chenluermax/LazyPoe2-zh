@@ -64,6 +64,27 @@ pub fn line(message: impl AsRef<str>) {
     }
 }
 
+/// Removes the report left by an earlier run: it can't be a recording of this one, and showing
+/// it next to the current session's summary makes it look like a fresh reproduction.
+pub fn reset_stale() {
+    if let Some(path) = path() {
+        let _ = fs::remove_file(path);
+    }
+}
+
+/// The version recorded at the start of a report, when it has one.
+fn recorded_version(recording: &str) -> Option<&str> {
+    let mut lines = recording.lines();
+    lines.find(|line| line.contains("Recording started"))?;
+    lines.find_map(|line| {
+        let content = line.split_once(']').map_or(line, |(_, rest)| rest).trim();
+        if content.is_empty() {
+            return None;
+        }
+        content.rsplit_once(' ').map(|(_, version)| version)
+    })
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DebugStatus {
@@ -133,11 +154,21 @@ pub fn debug_line(message: String) {
 #[tauri::command]
 pub fn debug_report(app: AppHandle) -> String {
     let recording = path().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
-    let recording = if recording.trim().is_empty() { "(nothing recorded)".to_string() } else { recording };
+    let current = app.package_info().version.to_string();
+    let recording = if recording.trim().is_empty() {
+        "(nothing recorded)".to_string()
+    } else if let Some(recorded) = recorded_version(&recording).filter(|version| *version != current) {
+        format!(
+            "(This recording is left over from an earlier run (LazyPoe2 {recorded}), not from this one (LazyPoe2 {current}).\nStart a recording, reproduce the problem, then copy the report again.)\n\n{}",
+            recording.trim_end()
+        )
+    } else {
+        recording.trim_end().to_string()
+    };
     anonymize(&format!(
         "{}\n\n--- Problem recording ---\n{}",
         crate::diagnostics::summary(&app),
-        recording.trim_end()
+        recording
     ))
 }
 
@@ -161,5 +192,13 @@ mod tests {
         let Ok(profile) = std::env::var("USERPROFILE") else { return };
         let text = format!(r"{profile}\AppData\Roaming\com.lazypoe2.app\settings.json");
         assert_eq!(anonymize(&text), r"%USERPROFILE%\AppData\Roaming\com.lazypoe2.app\settings.json");
+    }
+
+    #[test]
+    fn reads_the_version_of_the_recorded_session() {
+        let report = "[   0.000] Recording started (started by the user).\n[   0.001] LazyPoe2 0.3.34\n[   0.002] Language: zh\n";
+        assert_eq!(recorded_version(report), Some("0.3.34"));
+        assert_eq!(recorded_version(""), None);
+        assert_eq!(recorded_version("[   0.000] Recording started (started by the user)."), None);
     }
 }
