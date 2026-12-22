@@ -134,10 +134,10 @@ const LABELS: Record<GameLanguage, Labels> = {
     rarities: { Normal: "Normal", Magique: "Magic", Rare: "Rare", Unique: "Unique" },
   },
   zh: {
-    itemClass: /^物品種類\s*[:：]\s*(.+)$/,
+    itemClass: /^(?:物品種類|物品類別|物品种类|物品类别)\s*[:：]\s*(.+)$/,
     rarity: /^稀有度\s*[:：]\s*(.+)$/,
-    itemLevel: /^物品等級\s*[:：]\s*(\d+)/,
-    quality: /^品質\s*[:：]\s*\+?\s*(\d+)\s*%/,
+    itemLevel: /^(?:物品等級|物品等级)\s*[:：]\s*(\d+)/,
+    quality: /^(?:品質|品质)\s*[:：]\s*\+?\s*(\d+)\s*%/,
     corrupted: "已汙染",
     sanctified: "聖化的",
     mirrored: "已複製",

@@ -196,6 +196,16 @@ describe("Traditional Chinese item parsing", () => {
     expect(item.itemLevel).toBe(71);
   });
 
+  it("accepts the common Traditional Chinese item class header variants", () => {
+    const copy = toChinese(rareGloves, { "Vortex Grip": "猛毒之握" });
+    for (const header of ["物品類別", "物品種類"]) {
+      const item = resolveChinese(parseItem(copy.replace("物品種類", header))!, data);
+      expect(item.itemClassLabel).toBe("手套");
+      expect(item.itemClass).toBe("Gloves");
+      expect(item.baseType).toBe("Utility Wraps");
+    }
+  });
+
   it("reads Chinese waystone lines and resolves the base", () => {
     const item = resolveChinese(parseItem(toChinese(rareWaystone, { "Grim Haven": "陰森避風港" }))!, data);
     expect(item.baseLabel).toBe("換界石（階級 15）");

@@ -64,7 +64,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets
 本次代码改动覆盖的自动化检查点：
 
 - 解析：稀有/魔法/传奇/通货/可堆叠通货/换界石、品质、需求、堆叠数、物品等级、已污染/已汙染、未鉴定（含全角括号）、已破裂/已亵渎/已工艺/附魔、符文、赋予技能、武器 DPS 区间「到/至」、防御值。
-- 剪贴板入口：识别 English `Item Class:`、Français `Classe d…`、繁體中文 `物品種類:`/`物品種類：`（含 BOM、零宽空格、前导空白与简体备用 `物品类别`），避免繁中物品被误判为「不是物品」。
+- 剪贴板入口：识别 English `Item Class:`、Français `Classe d…`、繁體中文 `物品種類`/`物品類別`（含 BOM、零宽空格、前导空白与简体备用 `物品种类`/`物品类别`），避免繁中物品被误判为「不是物品」。
 - 词缀反查：位置占位、`無法變動的值` 后缀、`reduced/less` 反向映射、按基底可生成词缀池解析阶级（如 `Utility Wraps` 的 `Minstrel's / Unreal / Cherub's`）。
 - 交易：中文基底/类别/传奇名/词缀 -> 英文规范名/官方 stat ID；同译多 ID OR 查询；未映射中文名称拦截；查询 URL 仅国际服且不含中文。
 - 市场：中文通货名 -> `data.exchange` ID -> 国际服 exchange URL；poe.ninja 国际服价格。

@@ -51,6 +51,8 @@ fn looks_like_item_text(text: &str) -> bool {
         || has_item_header(first, "Classe d’objet")
         || has_item_header(first, "Clase de objeto")
         || has_item_header(first, "物品種類")
+        || has_item_header(first, "物品類別")
+        || has_item_header(first, "物品种类")
         || has_item_header(first, "物品类别")
 }
 
@@ -225,8 +227,10 @@ mod tests {
         assert!(looks_like_item_text(include_str!("../../src/item/fixtures/rare-dagger-es.txt")));
         assert!(looks_like_item_text("Classe d’objet : Dagues"));
         assert!(looks_like_item_text("物品種類: 手套\n稀有度: 稀有"));
+        assert!(looks_like_item_text("物品類別: 手套\n稀有度: 稀有"));
         assert!(looks_like_item_text("物品種類：手套\n稀有度：稀有"));
         assert!(looks_like_item_text("\u{feff}\u{200b}\n  物品種類 : 手套\n稀有度: 稀有"));
+        assert!(looks_like_item_text("物品种类：手套\n稀有度：稀有"));
         assert!(looks_like_item_text("物品类别：手套\n稀有度：稀有"));
     }
 
