@@ -1,7 +1,7 @@
 {
   "name": "lazy-poe2",
   "private": true,
-  "version": "0.3.29",
+  "version": "0.3.34",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "data": "node scripts/build-mod-data.mjs && node scripts/build-zh-data.mjs",
+    "data:trade": "node scripts/build-trade-data.mjs",
     "data:zh": "node scripts/build-zh-data.mjs",
     "data:zh:check": "node scripts/build-zh-data.mjs --check"
   },

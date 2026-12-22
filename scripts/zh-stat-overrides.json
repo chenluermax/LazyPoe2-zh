@@ -99,5 +99,13 @@
   "fire and lightning damage in radius are transformed to apply to cold damage": "火焰和閃電傷害的增減會改為套用至冰冷傷害",
   "cold and fire damage in radius are transformed to apply to lightning damage": "冰冷和火焰傷害的增減會改為套用至閃電傷害",
   "notable passive skills in radius also grant #% to cold resistance": "範圍內核心天賦也會賦予 #%冰冷抗性",
-  "notable passive skills in radius also grant #% to lightning resistance": "範圍內核心天賦也會賦予 #%閃電抗性"
+  "notable passive skills in radius also grant #% to lightning resistance": "範圍內核心天賦也會賦予 #%閃電抗性",
+  "increases and reductions to cold and lightning damage in radius are transformed to apply to fire damage": "範圍內冰冷和閃電傷害的增減會改為套用至火焰傷害",
+  "increases and reductions to fire and lightning damage in radius are transformed to apply to cold damage": "範圍內火焰和閃電傷害的增減會改為套用至冰冷傷害",
+  "increases and reductions to cold and fire damage in radius are transformed to apply to lightning damage": "範圍內冰冷和火焰傷害的增減會改為套用至閃電傷害",
+  "upgrades radius to large#% reduced effect of small passive skills in radiuslocal jewel effect base radius #": "升級範圍至大減少#%範圍內小型天賦的效果珠寶效果基礎半徑 #",
+  "# to maximum mana# to level of all spell skills": "#最大魔力#全部法術技能等級",
+  "# to accuracy rating#% increased critical hit chance": "#命中值增加#%暴擊率",
+  "gain #% of elemental damage as extra cold damage#% increased cast speed": "獲得等同於#%元素傷害的額外冰冷傷害增加#%施法速度",
+  "#% increased physical damage# to all attributes": "增加#%物理傷害#點全部能力值"
 }
