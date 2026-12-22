@@ -20,6 +20,34 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.3.35",
+  "kind": "fixes",
+  "title": {
+    "en": "Travel to a seller's hideout removed",
+    "fr": "Voyage au repaire d'un vendeur retiré",
+    "es": "Viaje a la guarida de un vendedor eliminado",
+    "zh": "已移除前往賣家藏身處的功能"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "The button that took you to a seller's hideout, in the price check, the exchange sellers and Advanced Trading, is removed: GGG's rules don't allow it. Please update.",
+          "fr": "Le bouton qui vous emmenait au repaire d'un vendeur, dans la vérification de prix, la liste des vendeurs de l'échange et l'Échange avancé, est retiré : les règles de GGG ne l'autorisent pas. Merci de mettre à jour.",
+          "es": "El botón que lo llevaba a la guarida de un vendedor, en la consulta de precio, la lista de vendedores del intercambio y el Comercio avanzado, se ha eliminado: las reglas de GGG no lo permiten. Actualice, por favor.",
+          "zh": "查價、交易所賣家清單與進階交易中前往賣家藏身處的按鈕已移除：GGG 的規則不允許此功能，請更新。"
+        },
+        {
+          "en": "The trade-site login in the options only served that button: it is removed too. The one saved by an older version is deleted from your PC when LazyPoe2 starts.",
+          "fr": "La connexion au site d'échange, dans les options, ne servait qu'à ce bouton : elle est retirée aussi. Celle enregistrée par une ancienne version est supprimée de votre PC au démarrage de LazyPoe2.",
+          "es": "La sesión del sitio de comercio, en las opciones, solo servía para ese botón: también se ha eliminado. La que guardó una versión anterior se borra de su PC al iniciar LazyPoe2.",
+          "zh": "選項中的交易網站登入只為該按鈕服務，因此也一併移除。舊版本儲存在您電腦上的登入資訊會在 LazyPoe2 啟動時刪除。"
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.3.34",
   "kind": "features",
   "title": {
