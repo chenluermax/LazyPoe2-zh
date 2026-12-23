@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import AppIcon from "./AppIcon.vue";
 // Price check in the overlay: the item as rows to tick (defences or DPS, totals, implicits,
-// prefixes, suffixes), each with its lowest value, pre-ticked by tier; then one click opens the
-// search on the official trade site. LazyPoe2 sends no request to the trade site itself.
+// prefixes, suffixes), each with its lowest value, pre-ticked by tier. The cheapest listings are
+// searched on the trade site (addresses GGG doesn't document), without a login unless Travel to hideout is on; one click opens the same search in
+// the browser.
 import { latestSearch } from "../item/latest-search";
 import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fetchBoundedBatches, hasListingPrice } from "../item/listing-currency-filter";
@@ -21,6 +22,8 @@ import { LEAGUE_UNKNOWN } from "../league";
 import type { ParsedItem } from "../item/parser";
 import {
   DEFAULT_TRADE_OPTIONS,
+  GEM_STATES,
+  ITEM_STATES,
   presetPicks,
   SALE_TYPES,
   UNKNOWN_BASE,
@@ -33,6 +36,8 @@ import {
   type TradeOptions,
   type TradeRow,
   startRarity,
+  startStates,
+  type ItemStates,
   type SearchRarity,
 } from "../item/trade";
 import { startFromPriceCheck, type ItemStart } from "../item/advanced-trade";
@@ -93,6 +98,8 @@ function setLevelLimit(text: string) {
 }
 /** The rarity searched: as the options say at first ("any": every rarity but unique). */
 const rarity = ref<SearchRarity>(startRarity(props.item, opts.value.rarityFilter));
+/** Corrupted, Mirrored, Sanctified, Fractured: with or without at first, changed by the user. */
+const states = ref<ItemStates>(startStates());
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
@@ -109,6 +116,7 @@ watch(
     useItemLevel.value = false;
     itemLevelInput.value = String(props.item.itemLevel ?? "");
     rarity.value = startRarity(props.item, opts.value.rarityFilter);
+    states.value = startStates();
     levelLimit.value = props.item.requiredLevel ?? 1;
     apply("similar");
   },
@@ -124,10 +132,12 @@ const GROUPS: { id: RowGroup; title: string }[] = [
   { id: "weapon", title: "Weapon" },
   { id: "defence", title: "Defences" },
   { id: "total", title: "Totals" },
+  { id: "socket", title: "Sockets" },
   { id: "implicit", title: "Implicit" },
   { id: "prefix", title: "Prefixes" },
   { id: "suffix", title: "Suffixes" },
   { id: "unique", title: "Modifiers" },
+  { id: "enchant", title: "Enchantments" },
   { id: "skill", title: "Granted skills" },
   { id: "rune", title: "Runes" },
 ];
@@ -157,7 +167,7 @@ function rowTitle(r: TradeRow): string {
 }
 
 /** A total or a defence shows its value; a modifier line already has it. */
-const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total";
+const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
 
 /** Slider bounds: the tier's roll range, or half the value up to the value. */
@@ -168,7 +178,7 @@ function bounds(r: TradeRow): [number, number] | null {
   if (r.range) return [Math.min(r.range[0], r.value, min), Math.max(r.range[1], r.value)];
   return [Math.min(Math.floor(r.value / 2), min), Math.ceil(r.value)];
 }
-const step = (r: TradeRow) => (Math.abs(r.value) < 10 ? 0.1 : 1);
+const step = (r: TradeRow) => (r.group === "socket" ? 1 : Math.abs(r.value) < 10 ? 0.1 : 1);
 
 function toggle(r: TradeRow) {
   const p = picks.value[r.key];
@@ -208,7 +218,7 @@ function toggleExclusions() {
 const exclusionChoices=["chance","regal","alch","aug","transmute","vaal","chaos","exalted","divine"];
 
 const currentQuery = () =>
-  withPriceCurrency(tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, minItemLevel: minimumItemLevel.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item),priceCurrency.value);
+  withPriceCurrency(tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, states: states.value, minItemLevel: minimumItemLevel.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item),priceCurrency.value);
 
 defineExpose({ search });
 /** An item whose base and kind are unknown, or no league yet: says so, and no search is sent. */
@@ -226,7 +236,7 @@ async function search() {
   await openUrl(tradeUrl(query, props.league));
 }
 
-// Prices: the same search, sent from the app (the trade site's public API), cheapest first.
+// Prices: the same search, sent from the app to the trade site, cheapest first.
 type SearchResults = { id: string; total: number; ids: string[]; fetched: number; listings: Listing[]; query: string; currency: string; exclusions:string[]; currencyHidden:number; unpriced:number };
 const results = ref<SearchResults | null>(null);
 const loading = ref(false);
@@ -337,6 +347,16 @@ watch([found, () => props.league], () => {
         <option value="rare">{{ t("Rare") }}</option>
       </select>
     </label>
+    <div class="states" role="group" :aria-label="t('State of the items searched')" :title="t('The search starts with every item, whatever its state. Corrupted, Mirrored, Sanctified and Fractured items may sell at other prices: choose Yes or No to filter them.')">
+      <label v-for="s in item.gem ? GEM_STATES : ITEM_STATES" :key="s.id" class="check">
+        {{ t(s.label) }}
+        <select v-model="states[s.id]" class="rarity">
+          <option value="any">{{ t("With or without") }}</option>
+          <option value="true">{{ t("Yes") }}</option>
+          <option value="false">{{ t("No") }}</option>
+        </select>
+      </label>
+    </div>
     <label v-if="!item.gem" class="check base">
       <input v-model="useItemLevel" type="checkbox" />
       {{ t("Item level minimum") }}
@@ -414,6 +434,7 @@ watch([found, () => props.league], () => {
           :style="{ '--fill': fill(r) }"
           @input="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
         />
+        <p v-if="r.target.id === 'total_augment_sockets'" class="counted">{{ t("Includes sockets with Socket-Bound Augments") }}</p>
         <p v-if="r.partOf?.length && !picks[r.key]?.checked" class="counted">{{ countedIn(r) }}</p>
       </div>
     </div>
@@ -469,6 +490,7 @@ watch([found, () => props.league], () => {
           :item-class="item.itemClass"
           :score-levels="scoreLevels"
           @layout="emit('layout')"
+          @error="(text) => (priceError = text)"
         />
       </template>
     </section>
@@ -491,6 +513,7 @@ watch([found, () => props.league], () => {
 .presets button.all { margin-left: auto; }
 .check .level { width: 3.4em; padding: 0.05rem 0.2rem; background: #1d1913; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
 .check { display: flex; align-items: center; gap: 0.4rem; color: #c9c2ad; font-size: 0.85em; cursor: pointer; }
+.states { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; }
 .group h3 { margin: 0.5rem 0 0.15rem; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.05em; color: #8a7c60; }
 .row { padding: 0.15rem 0.3rem; border-radius: 3px; }
 .row.on { background: #1f2a24; }

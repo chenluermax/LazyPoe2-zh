@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Advanced Crafting: every crafting method, by family, on a simulated copy of the item shown.
 // It informs and simulates only: nothing here acts in the game.
-import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AppIcon from "./AppIcon.vue";
+import CraftMethodPlan from "./CraftMethodPlan.vue";
 import InstilPicker from "./InstilPicker.vue";
 import { modData } from "../mod-data";
 import { gameName, itemModText, language, t } from "../i18n";
@@ -10,12 +11,13 @@ import { craftingText } from "../crafting-text";
 import { priceLabel, prices, valueLabel } from "../prices";
 import { affixSlots, type ParsedItem } from "../item/parser";
 import { familyChances, familyKey, formatChance } from "../item/chances";
-import { currencyById, iconByName } from "../item/currency";
+import { currencyById, iconByName, omenIdle, toggledOmens, withOmen } from "../item/currency";
 import {
   anvilRecipes, CATALOGUE, CRAFT_FAMILIES, craftContext, craftMethods, freeSlots, INSTILLING, methodOmens, methodStatus, methodTargets, omenTargets, RUNEFORGING, searchMethods,
   type CraftFamilyId, type CraftMethod, type MethodStatus, type ModSide, type SimulatedMod,
 } from "../item/craft-catalogue";
-import { activeOmens, craftSessions, currentState, INSTIL_REPLACES, newSession, startCraft, stepsCost, type CraftLog, type CraftSession, type CraftStage } from "../item/craft-simulation";
+import { activeOmens, craftDrafts, craftSessions, currentState, INSTIL_REPLACES, newSession, startCraft, stepsCost, type CraftLog, type CraftSession, type CraftStage } from "../item/craft-simulation";
+import { workOf } from "../item/item-work";
 import { INSTILLING_EMOTIONS, localInstilled, type InstilPassive } from "../item/instilling";
 import type { ModFamily, ModTier } from "../item/possible-mods";
 import type { UtilityAssumptions } from "../item/utility-crafting";
@@ -24,21 +26,24 @@ import type { CraftDraft } from "../item/saved-work";
 const props = defineProps<{ item: ParsedItem; units?: string[]; showChances?: boolean; /** The item comes from a saved craft. */ saved?: boolean }>();
 const emit = defineEmits<{ layout: []; back: [] }>();
 
-const session = shallowRef<CraftSession>(craftSessions.get(props.item) ?? newSession(props.item));
+const session = shallowRef<CraftSession>(craftSessions.get(workOf(props.item)) ?? newSession(props.item));
 const omens = ref<string[]>([]);
 const query = ref("");
 const onlyUsable = ref(false);
 const opened = ref<CraftFamilyId[]>([]);
 const chosen = ref<string | null>(null);
 const showRecipes = ref(false);
-watch(() => props.item, (item) => {
-  session.value = craftSessions.get(item) ?? newSession(item);
+// The same item copied again keeps its steps and the one being prepared.
+watch(() => workOf(props.item), (item, before) => {
+  craftDrafts.set(before, draft());
+  session.value = craftSessions.get(item) ?? newSession(props.item);
   omens.value = [];
   chosen.value = null;
+  resume();
 });
 function setSession(next: CraftSession) {
   session.value = next;
-  craftSessions.set(props.item, next);
+  craftSessions.set(workOf(props.item), next);
 }
 
 const state = computed(() => currentState(session.value));
@@ -81,20 +86,25 @@ async function choose(name: string | null) {
 }
 /** From an omen: the method it changes, with the omen active. */
 function useOmen(target: CraftMethod) {
-  omens.value = [...new Set([...omens.value, method.value!.name])];
+  omens.value = withOmen(omens.value, method.value!.name);
   choose(target.name);
 }
 const targetsOfOmen = computed(() => {
   if (method.value?.engine.by !== "omen") return [];
-  const withOmen = craftContext(item.value, modData, [...new Set([...omens.value, method.value.name])], state.value.assumptions);
+  const active = craftContext(item.value, modData, withOmen(omens.value, method.value.name), state.value.assumptions);
   return omenTargets(method.value, modData)
-    .map((m) => ({ method: m, state: methodStatus(m, withOmen).state }))
+    .map((m) => ({ method: m, state: methodStatus(m, active).state }))
     .sort((a, b) => ORDER[a.state] - ORDER[b.state]);
 });
-const availableOmens = computed(() => (method.value ? methodOmens(method.value, ctx.value.itemClass) : []));
+/** The omens of the method, and why one would do nothing on the item as it is. */
+const availableOmens = computed(() => {
+  const engine = method.value?.engine;
+  if (!method.value || (engine?.by !== "currency" && engine?.by !== "guaranteed")) return [];
+  return methodOmens(method.value, ctx.value.itemClass).map((o) => ({ ...o, idle: omenIdle(engine.currency, o.name, item.value) }));
+});
 const omenOn = (name: string) => omens.value.includes(name);
 function toggleOmen(name: string) {
-  omens.value = omenOn(name) ? omens.value.filter((o) => o !== name) : [...omens.value, name];
+  omens.value = toggledOmens(omens.value, name);
 }
 
 // --- The step being simulated -------------------------------------------------------------------
@@ -160,12 +170,39 @@ const reset = () => setSession(newSession(props.item));
 const draft = (): CraftDraft => ({ method: chosen.value, omens: [...omens.value], marks: [...marks.value] });
 /** The step being prepared when the craft was saved: its method, its omens and its marks. */
 async function prepare(saved: CraftDraft) {
-  omens.value = [...saved.omens];
+  // Saved before opposite omens excluded each other: the last one chosen stays.
+  omens.value = saved.omens.reduce(withOmen, []);
   await choose(saved.method);
   restart();
   for (const index of saved.marks) if (!marks.value.includes(index)) await toggleMark(index);
 }
+/** Back to the item after something else was shown: the step being prepared, as it was left. */
+async function resume() {
+  const left = craftDrafts.get(workOf(props.item));
+  if (!left?.method) return;
+  omens.value = [...left.omens];
+  chosen.value = left.method;
+  await nextTick();
+  for (const index of left.marks) if (!marks.value.includes(index)) await toggleMark(index);
+}
+onMounted(resume);
+onBeforeUnmount(() => craftDrafts.set(workOf(props.item), draft()));
 defineExpose({ session, draft, prepare });
+
+// --- Method 1 (experimental): it advises a step, opened here as if it was chosen by hand ---------
+const guide = ref<HTMLElement | null>(null);
+/** The step shown was opened from the plan: back to it once added. */
+const guided = ref(false);
+async function openAdvice({ method: name, omens: active }: { method: string; omens: string[] }) {
+  await prepare({ method: name, omens: active, marks: [] });
+  guided.value = true;
+}
+watch(chosen, () => { guided.value = false; });
+watch(() => session.value.steps.length, async (now, before) => {
+  if (!guided.value || now <= before) return;
+  await nextTick();
+  guide.value?.scrollIntoView?.({ block: "nearest" });
+});
 
 const familyLists = computed(() => {
   const s = stage.value;
@@ -195,10 +232,11 @@ function pickTier(family: ModFamily, tier: ModTier) {
 type Assumption = keyof UtilityAssumptions;
 const assumed = computed((): Assumption[] => {
   const m = method.value;
+  // A limit entered too low refuses the orb: it can still be changed.
+  if (m?.name === "Artificer's Orb" && (usable(m) || state.value.assumptions.socketLimit !== undefined)) return ["socketLimit", "emptySockets"];
   if (!m || !usable(m)) return [];
-  if (m.name === "Artificer's Orb") return ["socketLimit", "emptySockets"];
   if (m.engine.by === "runeforging") return ["benchUnlocked"];
-  if (m.engine.by === "utility" && ["runes", "soulcores", "idols", "augments"].includes(m.family)) return ["emptySockets", "augmentRestrictionsChecked"];
+  if (m.engine.by === "utility" && ["runes", "soulcores", "idols", "augments"].includes(m.family)) return ["emptySockets", "replaceAugment", "augmentRestrictionsChecked"];
   return [];
 });
 function assume(changes: UtilityAssumptions) {
@@ -236,9 +274,9 @@ const total = computed(() => costOf(session.value.steps));
 const useCost = computed(() => {
   const m = method.value;
   if (!m || !usable(m) || m.engine.by === "omen" || m.engine.by === "instilling") return undefined;
-  const own = status.value?.preview?.materials ?? (m.name === RUNEFORGING ? [] : [{ name: m.name, count: 1 }]);
+  const own = status.value?.preview?.materials ?? (m.name === RUNEFORGING || status.value?.outcome?.hidden ? [] : [{ name: m.name, count: 1 }]);
   const materials = [...own, ...activeOmens(m, ctx.value).map((name) => ({ name, count: 1 }))];
-  return materials.length > 1 || own.some((x) => x.count > 1) ? costOf([{ materials }]) : undefined;
+  return materials.length > 1 || own.some((x) => x.count > 1) || (status.value?.outcome?.hidden && materials.length) ? costOf([{ materials }]) : undefined;
 });
 const itemLanguage = computed(() => (item.value.language && item.value.language !== "en" ? item.value.language : language.value));
 /** Lines of a simulated modifier are English: shown in the item's language, like the possible ones. */
@@ -279,8 +317,16 @@ function sideText(side: ModSide, mine: boolean): string {
 /** What the method removes; when only some modifiers leave a valid result, the engine's count doesn't hold. */
 const removalText = computed(() => {
   const outcome = status.value?.outcome;
-  if (!outcome?.removal || (stage.value?.type === "blocked" && outcome.removeChance !== undefined)) return "";
+  if (!outcome?.removal || (stage.value?.type === "blocked" && (outcome.removeChance !== undefined || !!outcome.unfit))) return "";
   return marking.value?.removal ? t(marking.value.removal.text, marking.value.removal.vars) : t(outcome.removal);
+});
+/** Defences and physical damage: the copy's, or recalculated for a new quality; none once a modifier changed. */
+const values = computed(() => {
+  const { defences: d, weapon } = item.value;
+  const rows: [string, string | number | undefined][] = [
+    ["Armour", d?.armour], ["Evasion Rating", d?.evasion], ["Energy Shield", d?.energyShield], ["Physical Damage", weapon?.physical?.join("-")],
+  ];
+  return rows.filter(([, value]) => value !== undefined);
 });
 const slots = computed(() => affixSlots(item.value));
 const modGroups = computed(() => {
@@ -315,12 +361,15 @@ watch([session, query, onlyUsable, opened, chosen, stage, omens, showRecipes], (
     <p v-if="ctx.blocked" class="warn">{{ t(ctx.blocked) }} {{ t("You can still browse every method below.") }}</p>
     <p v-else-if="ctx.unsure" class="warn">{{ t(ctx.unsure) }}</p>
 
+    <div ref="guide" class="method-1"><CraftMethodPlan :item="item" :source="props.item" :priced="priced" :cost-of="costTogether" @open="openAdvice" @layout="emit('layout')" /></div>
+
     <div class="columns">
       <!-- The simulated item, its steps and their cost. -->
       <div ref="side" class="side">
         <h3>{{ t(session.steps.length ? "Simulated item" : saved ? "Item saved" : "Item copied") }}</h3>
         <p class="props">
           <span v-if="item.quality">{{ t("Quality: {n}%", { n: item.quality }) }}</span>
+          <span v-for="[label, value] in values" :key="label">{{ t(label) }} {{ value }}</span>
           <span v-if="item.augmentSockets !== undefined">{{ t("Augment Sockets: {n}", { n: item.augmentSockets }) }}</span>
           <span v-if="item.gem?.level">{{ t("Gem level: {n}", { n: item.gem.level }) }}</span>
           <span v-if="item.gem?.supportSockets">{{ t("Support Gem Sockets: {n}", { n: item.gem.supportSockets }) }}</span>
@@ -412,17 +461,19 @@ watch([session, query, onlyUsable, opened, chosen, stage, omens, showRecipes], (
 
           <div v-if="assumed.length" class="assumptions">
             <h4>{{ t("Your assumptions: the copied item doesn't say this") }}</h4>
-            <label v-if="assumed.includes('socketLimit')">{{ t("Most sockets this item can have") }} <input type="number" min="0" step="1" :value="state.assumptions.socketLimit ?? ''" @change="assume({ socketLimit: numberOf($event) })" /></label>
+            <label v-if="assumed.includes('socketLimit')">{{ t("Most sockets this item can have") }} <input type="number" min="0" step="1" :value="ctx.assumptions.socketLimit ?? ''" @change="assume({ socketLimit: numberOf($event) })" /></label>
+            <p v-if="assumed.includes('socketLimit') && (ctx.assumptions.usualLimit || ctx.assumptions.socketLimit === undefined)" class="hint">{{ ctx.assumptions.usualLimit ? t("Filled in with the usual limit for this type of item, from player guides. An Exceptional item may have one more: change it if yours does.") : t("No limit is established for this item, so nothing is filled in: enter it if you know it.") }}</p>
             <label v-if="assumed.includes('emptySockets')">{{ t("Empty sockets now") }} <input type="number" min="0" step="1" :value="state.assumptions.emptySockets ?? ''" @change="assume({ emptySockets: numberOf($event) })" /></label>
+            <label v-if="assumed.includes('replaceAugment')"><input type="checkbox" :checked="state.assumptions.replaceAugment" @change="assume({ replaceAugment: checkedOf($event) })" /> {{ t("Replace a socketed augment: you say which one goes") }}</label>
             <label v-if="assumed.includes('augmentRestrictionsChecked')"><input type="checkbox" :checked="state.assumptions.augmentRestrictionsChecked" @change="assume({ augmentRestrictionsChecked: checkedOf($event) })" /> {{ t("The item and my character can still use this augment") }}</label>
             <label v-if="assumed.includes('benchUnlocked')"><input type="checkbox" :checked="state.assumptions.benchUnlocked" @change="assume({ benchUnlocked: checkedOf($event) })" /> {{ t("I have unlocked this recipe at the Anvil") }}</label>
           </div>
 
           <div v-if="availableOmens.length">
             <h4>{{ t("Omens that change it") }}</h4>
-            <button v-for="o in availableOmens" :key="o.name" type="button" class="omen" :class="{ active: omenOn(o.name) }" :aria-pressed="omenOn(o.name)" @click="toggleOmen(o.name)">
+            <button v-for="o in availableOmens" :key="o.name" type="button" class="omen" :class="{ active: omenOn(o.name) && !o.idle }" :disabled="!!o.idle" :aria-pressed="omenOn(o.name) && !o.idle" @click="toggleOmen(o.name)">
               <img :src="o.icon" alt="" />
-              <span><strong>{{ gameName(o.name) }}</strong> <span v-if="priced" class="price">{{ priceOf(o.name) || t("no price") }}</span><br />{{ o.effect }}</span>
+              <span><strong>{{ gameName(o.name) }}</strong> <span v-if="priced" class="price">{{ priceOf(o.name) || t("no price") }}</span><br />{{ o.effect }}<span v-if="o.idle" class="warn"><br />{{ t(o.idle) }}</span></span>
             </button>
           </div>
           <p v-if="priced && useCost" class="total">
@@ -455,7 +506,7 @@ watch([session, query, onlyUsable, opened, chosen, stage, omens, showRecipes], (
             </template>
             <template v-else-if="stage.type === 'text'">
               <h4>{{ t(stage.title) }}</h4>
-              <button v-for="(o, i) in stage.options" :key="i" type="button" class="choice" @click="answer(stage.next(i))">{{ o.mod ? localInstilled(o.text, itemLanguage) ?? itemModText(o.text, item.language) : t(o.text) }} <span v-if="o.side" class="kind">{{ sideText(o.side, true) }}</span></button>
+              <button v-for="(o, i) in stage.options" :key="i" type="button" class="choice" :disabled="!!o.blocked" @click="answer(stage.next(i))">{{ o.mod ? localInstilled(o.text, itemLanguage) ?? itemModText(o.text, item.language) : t(o.text) }} <span v-if="o.side" class="kind">{{ sideText(o.side, true) }}</span><span v-if="o.blocked" class="hint">{{ t(o.blocked) }}</span></button>
             </template>
             <InstilPicker v-else-if="stage.type === 'instil'" :item="item" :told="state.notes.includes(INSTIL_REPLACES)" :priced="priced" :price-of="priceOf" :cost-of="costTogether" @pick="pickPassive" @layout="emit('layout')" />
             <template v-else-if="stage.type === 'mods'">
@@ -600,7 +651,7 @@ button:disabled { cursor: default; }
 .again { margin-top: 0.4rem; }
 .apply + .again { margin-left: 0.4rem; }
 .search { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; }
-.search input[type="search"] { flex: 1 1 14em; min-width: 0; color: #e8e2d0; font-size: 0.9em; }
+.search input[type="search"] { flex: 1 1 24em; min-width: 0; color: #e8e2d0; font-size: 0.9em; }
 label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85em; cursor: pointer; }
 .buttons label { font-size: 1em; }
 input[type="number"] { width: 4.5em; box-sizing: border-box; color: #e8e2d0; }
@@ -622,6 +673,7 @@ input[type="number"] { width: 4.5em; box-sizing: border-box; color: #e8e2d0; }
 .mark.no, .state.no { color: #ff8a7a; }
 .name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; font-size: 1.05em; }
 .omen { display: flex; align-items: center; gap: 0.5em; width: 100%; text-align: left; font-size: 0.8em; padding: 0.2rem 0.4rem; margin-top: 0.2rem; }
+.omen:disabled { cursor: not-allowed; opacity: 0.7; }
 .omen.active { border-color: #2fd6a6; background: #10302a; }
 .omen strong { color: #e8e2d0; }
 .stage { border-top: 1px solid #3a342a; margin-top: 0.5rem; }

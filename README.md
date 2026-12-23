@@ -64,13 +64,17 @@ Rendered by the actual Vue frontend with a simulated backend and generic sample 
 
 ## Game interaction and privacy
 
-LazyPoe2 uses clipboard text, screen reading and public services rather than game memory. No third-party tool can guarantee freedom from sanctions.
+LazyPoe2 uses clipboard text, screen reading and online data rather than game memory. No third-party tool can guarantee freedom from sanctions.
 
 - it **never reads or writes the game's memory**, injects nothing and doesn't touch network traffic;
 - the normal item checks request **one item copy per key press**; optional chat commands are described below;
-- it only uses the **clipboard** (the game's own item copy, read once per key press), the **Client.txt** log file (read only), **public APIs** (the official trade site, poe.ninja) and, on manual screen reads, a **capture of the game window** (Windows OCR for Alt + B; a fixed-layout Currency reader for Wealth) (read only, nothing sent to the game).
+- it only uses the **clipboard** (the game's own item copy, read once per key press), the **Client.txt** log file (read only), online data from **the official trade site and poe.ninja** and, on manual screen reads, a **capture of the game window** (Windows OCR for Alt + B; a fixed-layout Currency reader for Wealth) (read only, nothing sent to the game).
 
-Optional chat commands go beyond the one-action rule and are **off by default**: F5 sends `/hideout`, and Wealth can offer **Send /played**. Both open chat, paste and send a command. Enable them only if you accept that risk.
+The trade site's addresses that LazyPoe2 uses for prices and searches are the ones its own pages use: they are **not in [GGG's list of documented APIs](https://www.pathofexile.com/developer/docs/reference)**. LazyPoe2 only asks them when you check a price or press Search, follows the limits the site sends back, and names itself in each request.
+
+Two optional chat commands are **off by default**, each with its own switch: F5 sends `/hideout` (your own hideout), and Wealth can offer **Send /played**. One key press or one click opens the chat, pastes the command and sends it, once.
+
+**Travel to a seller's hideout** is optional and **off by default**: ⚠ use it at your own risk. Its button uses a part of the Path of Exile website that GGG has not documented for other apps, with your own trade-site login (POESESSID). [GGG's rules](https://www.pathofexile.com/developer/docs) forbid reverse-engineering those parts and say that breaking the rules can get the accounts of the developer and of the users closed. LazyPoe2 can't protect you from that and can't be held responsible. The safest choice is to leave it off and use the button on the official trade site. Options → Price check gives GGG's own words, with links, before you can turn it on.
 
 ## Traditional Chinese (international server)
 
@@ -88,8 +92,8 @@ The data coverage, automated checks and the Windows manual acceptance checklist 
 
 - **Notepad** — save local text with titles, bullet lists or tasks and per-line priorities. Copy saved content, edit it or delete it; the configurable shortcut is unassigned by default. The [poe.re](https://poe.re) link helps prepare regex; notes never execute regex or send text to the game.
 - **Screen notes** — show a saved note with an optional title, font, size, text colour and background opacity. While the main menu has focus, drag or resize the note by its edges/corner, double-click to edit in Notepad, or use × to hide it. Otherwise notes lock and clicks pass through. Hiding preserves the saved note; Delete erases it, after a confirmation. A note stays on its monitor when you use several.
-- **Wealth** — manually open your Currency tab, select its matching tab in Wealth and click **Refresh** once per read. Local history (the last 200 readings of each league), sortable quantities and totals use archived prices. Unknown counters and missing prices are excluded and reported; this is a partial fixed-layout reader, not support for every resolution or stash layout. Refresh never sends a game command. Moving currency between tabs can temporarily double-count it until both tabs are refreshed.
-- **Divines per hour** — uses comparable readings and a recent `/played` answer in Client.txt (English answers currently supported). Type the command yourself, or explicitly enable the separate Send /played option and accept its warning. It returns to Wealth after the answer; Refresh remains a separate click.
+- **Wealth** — manually open your Currency tab, select its matching tab in Wealth and click **Refresh** once per read. Local history (the last 200 readings of each league), sortable quantities and totals use archived prices. Unknown counters and missing prices are excluded and reported; game windows from 1080 to 2880 px high are read, 4K and ultrawide included; this is a partial fixed-layout reader, not support for every stash layout or interface scale. Refresh never sends a game command. Moving currency between tabs can temporarily double-count it until both tabs are refreshed.
+- **Divines per hour** — uses comparable readings and a recent `/played` answer in Client.txt (English answers currently supported). Type the command yourself, or turn on the separate Send /played option. It returns to Wealth after the answer; Refresh remains a separate click.
 - **Themes** — **Amethyst and gold** is the default; **Minimal** is available under Options → Language and window. The selection persists across windows; note styles and item colours remain configurable.
 
 **Crafting**
@@ -103,7 +107,8 @@ The data coverage, automated checks and the Windows manual acceptance checklist 
 - 🦴 **Abyssal bones** — the desecrated modifiers (regular and Abyssal, ◆) the Well of Souls can offer for the item, without chances: their weights are not published.
 - 🔮 **Omens** — tick an omen (Sinistral, Dextral, Greater, the Abyssal lords'…) and the lists follow it.
 - 🔨 **Advanced Crafting** — every crafting method in one place, by family (orbs, omens, essences, desecration, reforging, emotions, alloys, fluxes, Runeforging, catalysts, sockets, runes, corruption, gems…), with a search. Each says whether it works on the item and why not. Chain steps on a simulated copy: click the modifier to remove, choose each result (what was added is in bright blue), undo, reset, and follow the total cost. Open it with the hammer on an item or in its price check, or give it a shortcut (none by default). It is a simulation: nothing is crafted in the game, you choose each result yourself, some methods or results can't be simulated, and what isn't known is said, not guessed. Save a craft under a name to open it again later, without the item.
-- 📿 **Amulet instilling** — in Advanced Crafting, search a passive skill by name or effect and see its three Liquid Emotions, their order and the total price, or place the emotions and see what they give. The 960 recipes come from GGG's own passive tree data. The passive skill already on the amulet is read, then replaced in the simulation; no official text confirms that rule, and LazyPoe2 says so.
+- 🧭 **Method 1** *(experimental)* — a guided craft inside Advanced Crafting: choose the modifiers you want and the worst tier you accept, and it tells you the next step, why, its omens, its known cost, its risk and what to do if it fails. **Open this step** prepares it in the simulation. It follows a players' chart: no result is promised, and nothing is done in the game.
+- 📿 **Amulet instilling** — in Advanced Crafting, search a passive skill by name or effect and see its three Liquid Emotions, their order and the total price, or place the emotions and see what they give. The 960 recipes come from GGG's own passive tree data. The passive skill already on the amulet is read, then replaced in the simulation; no official text confirms that rule, and LazyPoe2 says so. A Corrupted, Mirrored or Sanctified amulet is refused, from player guides.
 - 🔎 **Advanced Trading** — the official trade site's whole search in the overlay: type, equipment, requirements, endgame, miscellaneous and trade filters, any modifier of the site in And / Not / If / Count / Weighted groups, open prefixes and suffixes, sort orders, and the bulk exchange. It starts from the copied item or empty, searches only when you press Search, and opens the same search on the trade site. Open it from the price check, or give it a shortcut (none by default). Live search and weighted sums need a login: they run on the trade site itself. Item and modifier names are in English for now, in every language. Save a search under a name to fill the form with it again.
 - 💰 **Currency prices** — a ticked currency shows its price from poe.ninja, in Exalted, Chaos and/or Divine Orbs, for the league you play (the current one by default). Prices are never searched in a guessed league.
 
@@ -119,14 +124,16 @@ The data coverage, automated checks and the Windows manual acceptance checklist 
 
 **Price check**
 
-- 🏷️ **Price check** — hover an item and press **Alt + F**: the overlay lists its defences (at 20% quality), weapon DPS, totals (life, resistances, attributes) and modifiers, each with its tier, and ticks the best ones. Nothing is searched when the overlay opens: click **Search prices** to load the 10 or 20 cheapest offers from the official trade site. Untick, move a slider or type a min / max, then click it again. **Similar**, **Exact**, **Base only**, **Tick all** and **Untick all** in one click; **Trade site ↗** (or **Alt + T**) opens the same search on pathofexile.com.
+- 🏷️ **Price check** — hover an item and press **Alt + F**: the overlay lists its defences (at 20% quality), weapon DPS, totals (life, resistances, attributes) and modifiers, each with its tier, and ticks the best ones. Nothing is searched when the overlay opens: click **Search prices** to load the 10 or 20 cheapest offers from the official trade site. Untick, move a slider or type a min / max, then click it again. **Similar**, **Exact**, **Base only**, **Tick all** and **Untick all** in one click; **Trade site ↗** (or **Alt + T**) opens the same search on pathofexile.com. Enchantments, instilled passive skills and sockets have their own rows, unticked at first.
+- 🚦 **No item left out by its state** — Corrupted, Mirrored, Sanctified and Fractured all start on **With or without**, whatever your item. Choose **Yes** or **No** in their lists to filter, in the price check or in Advanced Trading.
 - ⚙️ **Search your way** — the listings (Instant Buyout by default), the tiers ticked (T1 to T2, or the item's best ones), totals searched by total, by modifier or both, totals always ticked (defences, resistances, life, attributes, DPS), or everything / nothing ticked at first. Your own listings are hidden from the prices once you give your account name in the options.
+- 🏠 **Travel to a seller's hideout** *(optional, off by default, at your own risk: see [Game interaction and privacy](#game-interaction-and-privacy))* — a house button next to the Instant Buyout offers and the exchange's sellers. One click sends one travel request; nothing is sent without your click or tried again by itself, and it stops when the site refuses. Your login is encrypted on your PC, sent only to www.pathofexile.com, never in the logs or the exported files, and deleted when you turn it off or sign out.
 - 💎 **Uniques** — the lines whose value was rolled are ticked (or all, or none), with runes and granted skills listed.
 - 🪙 **Currency and stackables** — currency, essences, runes, soul cores, fragments, omens…: **Alt + V** shows the poe.ninja price for one and for the stack, its last 7 days and the volume traded; **Alt + F** adds the currency exchange's sellers, loaded when you click **Search prices**.
 
 **Reading the screen** *(experimental, can be turned off)*
 
-- 👁️ **Alt + B** reads the game window with Windows' own text recognition, only when you press it: on the **Runeshape tome**, each rune's poe.ninja price appears beside its line until you press a key, click or scroll (10 seconds at most; press again to read the page again); on the **Well of Souls**, the tier of each option. Checking an omen or currency no longer discards the previous equipment context. OCR can miss or misread lines; verify the item type and result before choosing.
+- 👁️ **Alt + B** reads the game window with Windows' own text recognition, only when you press it: on the **Runeshape tome**, each rune's poe.ninja price appears beside its line until you press a key, click or scroll (10 seconds at most; press again to read the page again); on the **Well of Souls**, the tier of each option, for the item whose name is on screen (it is named above the tiers). If the item isn't recognised, a message says what to do. OCR can miss or misread lines; verify the item type and result before choosing.
 
 **Everything else**
 
@@ -165,7 +172,7 @@ Get the installer from the [**latest release**](../../releases/latest) (`LazyPoe
 
 ## FAQ
 
-**Does it send any data?** No personal data. LazyPoe2 talks to GitHub once a day, to check for a new version (turn it off in the options, under *About*) and to download the latest mod data; to poe.ninja for prices (at most once an hour); and to the official trade site when you run a price check or press Search in Advanced Trading. They see your IP address, like any visit to these sites. Settings, saved crafts and saved trades are stored in `%APPDATA%\com.lazypoe2.app`.
+**Does it send any data?** No personal data. LazyPoe2 talks to GitHub once a day, to check for a new version (turn it off in the options, under *About*) and to download the latest mod data; to poe.ninja for prices (at most once an hour); and to the official trade site when you run a price check or press Search in Advanced Trading. They see your IP address, like any visit to these sites. If you turn on travel to a seller's hideout, your trade-site login is sent to www.pathofexile.com only: with a travel, and with the offers your price checks and searches ask for. Settings, saved crafts and saved trades are stored in `%APPDATA%\com.lazypoe2.app`.
 
 **Will the price check get me rate-limited?** Each price check or Advanced Trading search is one search, plus one request per 10 prices; a bulk exchange search is a single request. LazyPoe2 follows the trade site's limits and tells you when to wait.
 
@@ -210,6 +217,6 @@ Builds made from the public source use a placeholder key for donor codes, so cod
 
 ## Licence
 
-[GPL-3.0](LICENSE). Path of Exile is a trademark of Grinding Gear Games; LazyPoe2 isn't affiliated with or endorsed by them.
+[GPL-3.0](LICENSE). Path of Exile is a trademark of Grinding Gear Games. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 Interface action and navigation icons use [Lucide](https://lucide.dev), licensed under ISC, with inherited Feather icons under MIT. Both notices are included in [public/lucide-LICENSE.txt](public/lucide-LICENSE.txt) and distributed with the frontend.

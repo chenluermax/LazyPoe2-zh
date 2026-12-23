@@ -4,6 +4,8 @@
 // can still be used opens, and each thing left out or changed is said.
 
 import { craftContext, craftMethods, type CraftMethod } from "./craft-catalogue";
+import { NOT_RECALCULATED } from "./craft-simulation";
+import { sameLines, withoutValues } from "./quality";
 import type { CraftLog, CraftSession, CraftState, CraftStep } from "./craft-simulation";
 import type { ParsedItem, ParsedMod } from "./parser";
 import type { ModData } from "./possible-mods";
@@ -116,6 +118,9 @@ export function mainMethod(session: CraftSession): string {
 
 const readMaterials = (x: unknown) => list(x).map(raw).filter((m) => isText(m.name) && isNumber(m.count)).map((m) => ({ name: m.name as string, count: m.count as number }));
 
+/** Why older versions stopped a chain, where this one goes on. */
+const LIFTED_STOPS = ["This modifier changes how many modifiers the item can have, which isn't simulated: the chain stops here."];
+
 const MOD_KINDS = ["prefix", "suffix", "implicit", "unique", "other"];
 function readMod(x: unknown): ParsedMod | undefined {
   const m = raw(x);
@@ -146,6 +151,20 @@ function readItem(x: unknown): { item: ParsedItem; lost: number } | undefined {
   return { item, lost: mods.filter((m) => !m).length };
 }
 
+/** Versions up to 0.3.34 didn't mark the modifier an Essence or an Alloy adds as Crafted: found by its step's own log. */
+function markCrafted(steps: CraftStep[]) {
+  const given = new Set<string>();
+  for (const { method, log, state } of steps) {
+    if (method.engine.by === "guaranteed") for (const l of log) if (l.text === "Added: {mod}" && l.mod) given.add(l.mod);
+    const here = (mod: string) => state.item.mods.filter((m) => "change" in m && m.lines.join(" / ") === mod);
+    for (const mod of given) {
+      const found = here(mod);
+      if (!found.length) given.delete(mod);
+      for (const m of found) if (!m.qualifier?.includes("Crafted")) m.qualifier = [m.qualifier, "Crafted"].filter(Boolean).join(" ");
+    }
+  }
+}
+
 /** Opens a saved craft; undefined when no item can be read from it. */
 export function openCraft(data: unknown, version: unknown, modData: ModData): { session: CraftSession; draft: CraftDraft; problems: Problem[] } | undefined {
   const source = raw(data);
@@ -165,9 +184,9 @@ export function openCraft(data: unknown, version: unknown, modData: ModData): { 
     const given = raw(s.assumptions);
     return {
       item: read.item,
-      assumptions: { ...only(given, ["socketLimit", "emptySockets"], isNumber), ...only(given, ["augmentRestrictionsChecked", "benchUnlocked"], isBoolean) } as UtilityAssumptions,
+      assumptions: { ...only(given, ["socketLimit", "emptySockets"], isNumber), ...only(given, ["augmentRestrictionsChecked", "replaceAugment", "benchUnlocked"], isBoolean) } as UtilityAssumptions,
       notes: texts(s.notes),
-      ...(isText(s.stopped) ? { stopped: s.stopped } : {}),
+      ...(isText(s.stopped) && !LIFTED_STOPS.includes(s.stopped) ? { stopped: s.stopped } : {}),
     };
   }
 
@@ -196,6 +215,9 @@ export function openCraft(data: unknown, version: unknown, modData: ModData): { 
     const log = list(s.log).map(raw).filter((l) => isText(l.text)).map((l) => ({ ...only(l, ["mod", "side"], isText), ...(isRaw(l.vars) ? { vars: l.vars } : {}), text: l.text }) as CraftLog);
     steps.push({ method: known.get(s.method) ?? gone, omens, materials: readMaterials(s.materials), log, state });
   }
+  // Older versions kept the copy's defences and damage beside changed modifiers or another quality.
+  for (const { state } of steps) if (!sameLines(start.item, state.item) || state.notes.includes(NOT_RECALCULATED)) state.item = withoutValues(state.item);
+  markCrafted(steps);
   if (lost) problems.push({ text: say("{n} modifiers of the item can't be read: they are left out."), vars: { n: lost } });
   if (unknown.size) problems.push({ text: say("No longer among LazyPoe2's methods: {names}. The steps already done with them are kept as saved."), vars: { names: [...unknown].join(", ") } });
 

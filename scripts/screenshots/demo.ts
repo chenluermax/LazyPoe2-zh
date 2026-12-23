@@ -6,7 +6,9 @@ import { createApp, nextTick } from "vue";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import App from "../../src/App.vue";
+import LabelsView from "../../src/views/LabelsView.vue";
 import { applyChanges } from "../../src/settings";
+import { WINDOW_ANSWERS } from "./window-answers";
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "overlay";
@@ -194,6 +196,7 @@ const settings = {
   prices: { enabled: true, league: "", units: (params.get("units") ?? "exalted").split(",") },
   trade: { sameBase: false, minPercent: 100, saleType: "securable", tickTierMin: 1, tickTier: 2, bestTiers: 2, listings: 10, totals: "both", uniqueTicks: "rolled", alwaysTick: [], startTicks: "settings", account: "", rarityFilter: "none" },
   chatCommands: params.get("chat") === "1",
+  travelAccepted: 0,
   playedCommand: params.get("played") === "1",
   altShortcuts: Object.fromEntries(
     ["modCheck", "modCheckSticky", "screenRead", "tradeSearch", "tradeSite", "compare", "hideout", "keepOpen", "closeOverlay", "showWindow", "notepad", "advancedCrafting", "advancedTrading"].map((k) => [
@@ -217,6 +220,7 @@ mockWindows(view === "overlay" ? "overlay" : "main");
 interface Saved { id: string; kind: string; name: string; [key: string]: unknown }
 /** The saved crafts and trades, kept while the page is open. */
 let saved: Saved[] = [];
+let travel = { on: !!params.get("travel"), login: params.get("travel") === "login" };
 mockIPC(
   (cmd, args) => {
     switch (cmd) {
@@ -249,6 +253,8 @@ mockIPC(
           { name: "Early Access", displayName: "Early Access", hardcore: false, indexed: false },
         ];
       case "price_overview":
+        // &missing=Runes,Idols: these poe.ninja categories don't answer.
+        if (params.get("missing")?.split(",").includes((args as { category: string }).category)) throw new Error("no answer");
         // Prices in divines (sample values).
         return {
           items: [
@@ -266,6 +272,23 @@ mockIPC(
             ...EMOTIONS.map((id, i) => ({ id, primaryValue: 0.002 * (i + 1) ** 2 })),
           ],
         };
+      // &travel=on|login: turned on, without or with a (made up) login.
+      case "travel_status":
+        return travel;
+      case "travel_turn_on":
+        travel = { on: true, login: false };
+        return travel;
+      case "travel_turn_off":
+        travel = { on: false, login: false };
+        return travel;
+      case "travel_sign_in":
+      case "travel_sign_out":
+        travel = { on: true, login: cmd === "travel_sign_in" };
+        return travel;
+      case "trade_travel":
+        // &refuse=…: the error of the app.
+        if (params.get("refuse")) throw params.get("refuse");
+        return;
       case "trade_exchange":
         return {
           total: 562,
@@ -275,6 +298,7 @@ mockIPC(
               {
                 id: `x${i}`,
                 listing: {
+                  hideout_token: travel.login ? "demo" : undefined,
                   indexed: new Date(Date.now() - (i + 1) * 33 * 60000).toISOString(),
                   account: { name: `${name}#1234`, lastCharacterName: name },
                   offers: [{ exchange: { currency: "exalted", amount: [148, 149, 150, 152, 155][i] }, item: { currency: "divine", amount: 1, stock: [3, 12, 40, 7, 25][i] } }],
@@ -291,6 +315,7 @@ mockIPC(
           listing: {
             price: { amount: [1, 1, 2, 3, 3, 5, 8, 10, 15, 20][i] ?? 25, currency: i < 7 ? "exalted" : "divine" },
             account: { name: `${["Oswald", "MistyRain", "Kiwi_Bow", "Tarn"][i % 4]}#1234` },
+            hideout_token: travel.login ? "demo" : undefined,
             whisper: i % 3 ? undefined : "@Oswald Hi, I would like to buy…",
             indexed: new Date(Date.now() - (i + 1) * 47 * 60000).toISOString(),
           },
@@ -325,18 +350,21 @@ mockIPC(
       case "edit_note":
         ((window as unknown as { noteCalls?: unknown[] }).noteCalls ??= []).push({ cmd, ...(args as object) });
         return null;
+      case "show_labels":
+        return emit("labels", args);
       case "overlay_max_height":
         return Number(params.get("maxh") ?? 4000);
       case "take_pending_crash":
         return params.get("crash") ? "called `Option::unwrap()` on a `None` value (src\\overlay.rs:120:42)" : null;
       case "supporter_status":
-        return false;
+        // &supporter=1: a donor, without the donate bar.
+        return params.get("supporter") === "1";
       case "plugin:app|version":
         return params.get("version") ?? "0.1.0";
       case "plugin:autostart|is_enabled":
         return true;
       default:
-        return null;
+        return WINDOW_ANSWERS[cmd] ?? null;
     }
   },
   { shouldMockEvents: true },
@@ -376,6 +404,19 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     else await emit("item-copy", { status: "copied", text: itemText, trade: (params.get("trade") as "panel" | null) ?? undefined });
     await wait(200);
     if (view === "overlay") (document.querySelector(".currency-toggle") as HTMLElement | null)?.click();
+  }
+  // &screen=well|options|none: a screen read at the Well of Souls (Cavalry Boots), its labels over
+  // the page: with the item's tooltip, with the options only (item=none: not recognised), with
+  // nothing readable (the panel).
+  const screen = params.get("screen");
+  if (screen) {
+    createApp(LabelsView).mount(document.body.appendChild(document.createElement("div")));
+    await wait(200);
+    const at = (text: string, x: number, y: number, width: number) => ({ text, x, y, width, height: 28 });
+    const tooltip = [at("CAVALRY BOOTS", 1270, 20, 296), at("BOOTS", 1370, 93, 98), at("EVASION RATING: 233", 1246, 138, 345), at("TAKE THIS ITEM TO THE WELL OF SOULS TO REVEAL THE DESECRATED MODIFIER", 797, 570, 1240)];
+    const options = [at("42% INCREASED EVASION RATING", 380, 1003, 532), at("+153 TO EVASION RATING", 444, 1165, 405), at("41% INCREASED EVASION RATING", 380, 1303, 532), at("+98 TO STUN THRESHOLD", 444, 1348, 404)];
+    const lines = screen === "none" ? [at("Inventory", 20, 20, 90)] : [...(screen === "well" ? tooltip : []), ...options];
+    await emit("screen-read", { lines, error: null, window: "overlay", auto: false, session: 1 });
   }
   await nextTick();
   await wait(300);

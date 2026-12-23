@@ -8,10 +8,12 @@ import {
   boneFor,
   CURRENCIES,
   LEGACY_OMENS,
+  omenIdle,
   OMENS_BY_CURRENCY,
   omensFor,
   REFORGE_MATERIALS,
   reforgeSlot,
+  withOmen,
   type CurrencyContext,
   type CurrencyId,
   type CurrencyOutcome,
@@ -33,7 +35,7 @@ import {
   type PossibleMods,
 } from "./possible-mods";
 import { SPECIALISED_CURRENCIES } from "./specialised-crafting";
-import { thaumaturgicFluxes, utilityData, utilityPreview, type UtilityAssumptions, type UtilityPreview } from "./utility-crafting";
+import { thaumaturgicFluxes, utilityData, utilityPreview, withUsualSockets, type UtilityAssumptions, type UtilityPreview } from "./utility-crafting";
 
 export interface CatalogueEntry {
   name: string;
@@ -223,7 +225,8 @@ export function craftContext(item: ParsedItem, data: ModData, omens: string[] = 
   // Soul Cores take Core Destabilisers, and the anvil changes ores: the other materials take nothing.
   const material = item.rarity === "Currency" && !/^Soul Core of /.test(item.baseType) && !runeforging.recipes.some((r) => r.oreInput && r.input === item.baseType);
   return {
-    item, data, baseName, itemClass, possible, assumptions,
+    item, data, baseName, itemClass, possible,
+    assumptions: withUsualSockets(assumptions, item, itemClass ? data.bases[baseName!] : undefined),
     blocked: relic ? say("Crafting isn't shown for relics.") : material ? say("This is a material, not an item to craft. Copy a piece of gear, a jewel, a flask, a Waystone, a tablet or a skill gem.") : undefined,
     unsure: item.unidentified && item.rarity !== "Normal"
       ? say("This item is unidentified: identify it and copy it again to simulate its modifiers.")
@@ -239,6 +242,7 @@ export function craftContext(item: ParsedItem, data: ModData, omens: string[] = 
       bloodforged: withoutSimulated(bloodforgedMods(item, data), item, data),
       fresh: item.rarity === "Magic" && !relic ? possibleMods({ ...item, mods: [] }, data) : undefined,
       modLevels: currentModTiers(item, data).map((tiers, i) => tiers?.find((t) => t.name === item.mods[i].name)?.level),
+      clashing: clashingMods(item, data),
     },
   };
 }
@@ -270,6 +274,11 @@ export function modFamilies(item: ParsedItem, data: ModData): (string | undefine
   const pool = base ? [...data.mods, ...data.desecrated, ...(data.bloodforged ?? [])].filter((d) => canSpawn(d, base)) : [];
   return (item.mods as SimulatedMod[]).map((m) => (m.kind !== "prefix" && m.kind !== "suffix" ? undefined : (m.family ?? pool.find((d) => d.kind === m.kind && d.name === m.name)?.type)));
 }
+/** The item's modifiers (indexes) that can't stay beside a modifier of a family: read when first asked. */
+export function clashingMods(item: ParsedItem, data: ModData): (type: string) => number[] {
+  let families: (string | undefined)[] | undefined;
+  return (type) => (families ??= modFamilies(item, data)).flatMap((f, i) => (f && familiesClash(f, type, data) ? [i] : []));
+}
 function withoutSimulated<T extends PossibleMods | undefined>(possible: T, item: ParsedItem, data: ModData): T {
   const taken = (item.mods as SimulatedMod[]).flatMap((m) => m.family ?? []);
   if (!possible || !taken.length) return possible;
@@ -289,10 +298,20 @@ const SLOT_NAMES: Record<string, string> = {
   weapon: say("Weapons and quivers"), armour: say("Armour pieces"), belt: say("Belts"), amulet: say("Amulets"), ring: say("Rings"), jewel: say("Jewels"),
 };
 
+/** Three guides agree (docs/crafting-remaining-mechanics.md); only about amulets, so other Raven-Touched items stay "maybe". */
+const CORRUPTED_AMULET = say("A Corrupted amulet can't be instilled, according to three player guides. LazyPoe2 found no official text stating it.");
+/** One recent guide says so (same document); as above, other Raven-Touched items stay "maybe". */
+const COPIED_AMULET = say("A Mirrored or Sanctified amulet can't be instilled, according to a recent player guide. LazyPoe2 found no official text stating it.");
+/** Why an amulet can't be instilled in its state, if so. */
+const amuletRefusal = ({ item, itemClass }: CraftContext): string | undefined =>
+  itemClass !== "Amulet" ? undefined : item.corrupted ? CORRUPTED_AMULET : item.mirrored || item.sanctified ? COPIED_AMULET : undefined;
 /** Whether three emotions can instil the item. The game's text names amulets, and Raven-Touched items. */
-function instillingStatus({ item, itemClass }: CraftContext): MethodStatus {
+function instillingStatus(ctx: CraftContext): MethodStatus {
+  const { item, itemClass } = ctx;
   if (item.gem) return { state: "no", reason: say("This is for equipment, not for gems.") };
   if (itemClass !== "Amulet" && !isRavenTouched(item)) return { state: "no", reason: say("Only amulets can be instilled, and Raven-Touched items: this copy doesn't say it is one.") };
+  const refusal = amuletRefusal(ctx);
+  if (refusal) return { state: "no", reason: refusal };
   if (item.corrupted || item.mirrored || item.sanctified || item.unidentified)
     return { state: "maybe", reason: say("Not established: LazyPoe2 found no official text saying whether a Corrupted, Mirrored, Sanctified or unidentified item can still be instilled. The simulation lets you try it: check in the game before spending anything.") };
   return { state: "yes" };
@@ -320,7 +339,9 @@ export function methodStatus(method: CraftMethod, ctx: CraftContext): MethodStat
   if (engine.by === "omen") {
     const usable = engine.currencies.filter((id) => omensFor(id, ctx.itemClass).some((o) => o.name === method.name));
     if (!usable.length) return no(say("This omen has no effect on this item type."));
-    const omens = [...(ctx.currency.omens ?? []), method.name];
+    const idle = usable.map((id) => omenIdle(id, method.name, item));
+    if (idle.every(Boolean)) return no(idle[0]!);
+    const omens = withOmen(ctx.currency.omens ?? [], method.name);
     const works = omenTargets(method, ctx.data).some((m) => methodStatus(m, { ...ctx, currency: { ...ctx.currency, omens } }).state === "yes");
     return works ? { state: "yes" } : no(say("None of the methods this omen changes can be used on the item as it is now."));
   }
@@ -328,6 +349,8 @@ export function methodStatus(method: CraftMethod, ctx: CraftContext): MethodStat
     const outcome = applyCurrency(item, possible, engine.currency, "normal", { ...ctx.currency, essences: [engine.essence] });
     if (!outcome.error) return outcome.essences ? { state: "yes", outcome } : { state: "maybe", outcome };
     const fits = engine.essence.targets.some((t) => t.classes.includes(ctx.itemClass ?? "") && (!t.bases || t.bases.includes(possible.baseName)));
+    const refusal = !fits && INSTILLING_EMOTIONS.includes(method.name) ? amuletRefusal(ctx) : undefined;
+    if (refusal) return no(refusal, { outcome });
     if (!fits) return no(instillingStatus(ctx).state !== "no" && INSTILLING_EMOTIONS.includes(method.name) ? say("Alone, it only changes jewels. On this item, three emotions instil a passive skill: see Instilling.") : say("It has no modifier for this item type."), { outcome });
     if (!item.corrupted && !item.sanctified && !item.mirrored) {
       const needsMagic = ["lesser", "normal", "greater"].includes(engine.essence.tier);
@@ -372,7 +395,7 @@ export type ModSide = "prefix" | "suffix" | "unknown";
 export function freeSlots(ctx: CraftContext, side: ModSide): number | undefined {
   const { item } = ctx;
   if (side === "unknown" || ctx.blocked || ctx.unsure || !["Magic", "Rare"].includes(item.rarity)) return undefined;
-  return Math.max(0, maxAffixes({ ...item, rarity: "Rare" }) - item.mods.filter((m) => m.kind === side).length);
+  return Math.max(0, maxAffixes({ ...item, rarity: "Rare" }, side) - item.mods.filter((m) => m.kind === side).length);
 }
 
 /** What a method works on, when the data names it: read without an item too. */

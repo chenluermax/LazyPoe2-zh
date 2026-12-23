@@ -2,13 +2,16 @@
 // is sent to the game. The user says what each random result was: no result, value or chance is
 // invented, and a method whose results aren't known stops the chain and says so.
 
+import type { CraftDraft } from "./saved-work";
 import type { CraftContext, CraftMethod, MethodStatus, ModSide, SimulatedMod } from "./craft-catalogue";
 import { anvilRecipes, craftContext, familiesClash, methodOmens, modFamilies } from "./craft-catalogue";
-import { applyCurrency, filterByLevel, type CurrencyOutcome } from "./currency";
+import { applyCurrency, filterByLevel, isRolled, omenIdle, type CurrencyOutcome } from "./currency";
 import { emotionMaterials, instilledLimit, instilledLine, instilledOn, type InstilPassive } from "./instilling";
-import { isDesecrated, maxAffixes, type ParsedItem } from "./parser";
+import { craftedCount, craftedLimit, grantedSkill, hiddenSide, isDesecrated, isFractured, isUnrevealed, maxAffixes, withSkillLevel, type ParsedItem } from "./parser";
 import { currentModTiers, type AffixKind, type ModFamily, type ModTier } from "./possible-mods";
-import { maximumQuality, utilityData, type UtilityAssumptions } from "./utility-crafting";
+import { atQuality, sameLines, withoutValues } from "./quality";
+import { RESISTANCE_FLUXES } from "./specialised-crafting";
+import { maximumQuality, socketedEffects, takesSockets, utilityData, type UtilityAssumptions } from "./utility-crafting";
 
 /** Marks the texts shown through t(): i18n-sources.test.ts reads them. */
 const say = (text: string) => text;
@@ -47,6 +50,8 @@ export interface CraftSession {
 }
 /** The steps of each item, kept while the overlay shows it (to the price check and back). */
 export const craftSessions = new WeakMap<ParsedItem, CraftSession>();
+/** The step being prepared on each item, kept the same way. */
+export const craftDrafts = new WeakMap<ParsedItem, CraftDraft>();
 export const newSession = (item: ParsedItem): CraftSession => ({ start: { item, assumptions: {}, notes: [] }, steps: [] });
 export const currentState = (session: CraftSession): CraftState => session.steps[session.steps.length - 1]?.state ?? session.start;
 
@@ -55,7 +60,7 @@ export type CraftStage =
   /** Modifiers to mark on the item itself: every prefix and suffix, `blocked` saying why one can't be. */
   | { type: "mods"; title: string; mark: string; removes: boolean; random: boolean; options: { index: number; blocked?: string }[]; chance?: number; multiple?: boolean; removal?: { text: string; vars?: Record<string, number> }; next: (indexes: number[]) => CraftStage }
   | { type: "family"; title: string; vars?: Record<string, number>; prefixes: ModFamily[]; suffixes: ModFamily[]; weighted: boolean; next: (family: ModFamily, tier: ModTier) => CraftStage }
-  | { type: "text"; title: string; options: { text: string; mod?: boolean; side?: ModSide }[]; next: (index: number) => CraftStage }
+  | { type: "text"; title: string; options: { text: string; mod?: boolean; side?: ModSide; blocked?: string }[]; next: (index: number) => CraftStage }
   /** A passive skill to instil, chosen by name or by its emotions. */
   | { type: "instil"; next: (passive: InstilPassive) => CraftStage }
   | { type: "number"; title: string; min: number; max: number; mayCorrupt?: boolean; next: (value: number, corrupted: boolean) => CraftStage }
@@ -74,7 +79,7 @@ function withFamily(item: ParsedItem, family: ModFamily, tier: ModTier, qualifie
   return { ...item, mods: [...item.mods, mod] };
 }
 /** Free slots of a Rare or Magic item, per side. */
-const room = (item: ParsedItem, kind: AffixKind) => maxAffixes(item) - item.mods.filter((m) => m.kind === kind).length;
+const room = (item: ParsedItem, kind: AffixKind) => maxAffixes(item, kind) - item.mods.filter((m) => m.kind === kind).length;
 
 /** "+36(33-41) to maximum Life" → "+(33-41) to maximum Life": the value is rolled again. */
 export const unrolled = (line: string) => line.replace(/-?\d+(?:\.\d+)?\((-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?)\)/g, "($1)");
@@ -83,6 +88,11 @@ const TO_REMOVE = say("To be removed");
 /** Said before and after: a deduction, not a rule read somewhere. */
 export const INSTIL_REPLACES = say("Deduced, not confirmed: an item has one instilled passive skill unless it says it can have more, so the new one takes the place of the old one here. LazyPoe2 found no official text stating it.");
 const UNKNOWN_RESULT = say("LazyPoe2 doesn't know every possible result of this method, so the simulated item can't continue from it.");
+/** Kept as it is: saved crafts have it. */
+export const NOT_RECALCULATED = say("Modifier values aren't recalculated for the new quality.");
+const RECALCULATED = say("Armour, Evasion Rating, Energy Shield and physical damage are recalculated for the new quality from the rounded values copied: they can be off by one. Nothing else is recalculated.");
+/** The modifier that allowed one more is gone, not what it allowed. */
+const OVER_LIMIT = say("The item now has more prefixes or suffixes than it can hold. What the game does then isn't known: the chain stops here.");
 const ASSUMPTIONS = say("This depends on something the copied item doesn't say. Fill in the assumptions under the method to simulate it.");
 
 /** The materials of one use, with the omens it consumes. */
@@ -90,9 +100,11 @@ function used(method: CraftMethod, status: MethodStatus, ctx: CraftContext, coun
   const base = status.preview?.materials ?? (count > 0 ? [{ name: method.name, count }] : []);
   return [...base, ...activeOmens(method, ctx).map((name) => ({ name, count: 1 }))];
 }
-/** The active omens that change this method. */
+/** The active omens that take effect with this method on the item as it is: the ones it consumes. */
 export function activeOmens(method: CraftMethod, ctx: CraftContext): string[] {
-  return methodOmens(method, ctx.itemClass).map((o) => o.name).filter((name) => ctx.currency.omens?.includes(name));
+  const { engine } = method;
+  if (engine.by !== "currency" && engine.by !== "guaranteed") return [];
+  return methodOmens(method, ctx.itemClass).map((o) => o.name).filter((name) => ctx.currency.omens?.includes(name) && !omenIdle(engine.currency, name, ctx.item));
 }
 
 /** Starts simulating a method on the item: the first thing the user has to choose. */
@@ -102,8 +114,10 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
   if (status.state === "no" || status.state === "info") return blocked(status.reason ?? UNKNOWN_RESULT);
   const { data } = ctx;
   const start = ctx.item;
-  const done = (item: ParsedItem, log: CraftLog[], more: Partial<CraftState> & { count?: number } = {}): CraftStage => {
+  const done = (result: ParsedItem, log: CraftLog[], more: Partial<CraftState> & { count?: number } = {}): CraftStage => {
+    const item = sameLines(start, result) ? result : withoutValues(result);
     const { count, ...changes } = more;
+    if (!changes.stopped && item.rarity === "Rare" && (room(item, "prefix") < 0 || room(item, "suffix") < 0)) changes.stopped = OVER_LIMIT;
     return { type: "done", state: { ...state, ...changes, item }, log, materials: used(method, status, ctx, count) };
   };
   const again = (item: ParsedItem) => craftContext(item, data, ctx.currency.omens, state.assumptions);
@@ -173,7 +187,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
   }
   /** One modifier removed, among the ones the engine gives; the ones that leave no valid result can't be marked. */
   function removeOne(o: CurrencyOutcome, next: (item: ParsedItem, index: number) => CraftStage, more: { title?: string; random?: boolean } = {}): CraftStage {
-    const open = (o.removable ?? []).map((index) => {
+    const open = [...(o.removable ?? []), ...(o.unfit ?? [])].sort((a, b) => a - b).map((index) => {
       const after = next(without(start, [index]), index);
       return { index, blocked: after.type === "blocked" ? after.reason : undefined };
     });
@@ -194,10 +208,10 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
       return familyStage(ADDED, outcome.prefixes, outcome.suffixes, (family, tier) => done(withFamily(item, family, tier), [added(tier)]));
     }
     case "exalted": {
-      const omens = ctx.currency.omens ?? [];
+      const omens = activeOmens(method, ctx);
       const quality = omens.includes("Omen of Catalysing Exaltation");
       const base = quality ? { ...start, quality: undefined, qualityType: undefined } : start;
-      const log: CraftLog[] = quality && start.quality ? [{ text: say("The catalyst quality is consumed.") }] : [];
+      const log: CraftLog[] = quality ? [{ text: say("The catalyst quality is consumed.") }] : [];
       const two = omens.includes("Omen of Greater Exaltation");
       return familyStage(ADDED, outcome.prefixes, outcome.suffixes, (family, tier) => {
         const item = withFamily(base, family, tier);
@@ -230,33 +244,67 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
         },
       );
     case "divine": {
-      const omens = ctx.currency.omens ?? [];
+      const omens = activeOmens(method, ctx);
       const blessed = omens.includes("Omen of the Blessed");
-      const sanctified = !blessed && omens.includes("Omen of Sanctification") && start.rarity === "Rare";
+      const sanctified = !blessed && omens.includes("Omen of Sanctification");
+      // GGG's 0.2.0e notes only speak of the Divine Orb itself: nothing found on Fractured modifiers under these omens.
+      const locked = (m: SimulatedMod) => !blessed && !sanctified && isFractured(m);
+      const rollable = start.mods.filter((m) => m.lines.some(isRolled));
+      const kept: CraftLog[] = rollable.some(locked) ? [{ text: say("Fractured modifiers keep their values.") }] : [];
       const mods = start.mods.map((m) => {
+        if (locked(m)) return m;
         const lines = m.lines.map(unrolled);
         // A modifier without a range keeps its value: nothing changed.
         return (blessed && m.kind !== "implicit") || lines.every((line, i) => line === m.lines[i]) ? m : changed(m, say("Rerolled"), { lines });
       });
       const note = say("Rerolled values are shown as their range: the new values can't be known.");
       const more = sanctified ? say("Values after Sanctification aren't modelled: they may not follow the ranges shown.") : undefined;
+      // Every value it could change is Fractured: the orb is used, as on an item of fixed values, and nothing changes.
+      if (kept.length && rollable.every(locked)) return { type: "confirm", log: kept, next: () => done(start, kept) };
       return {
         type: "confirm",
-        next: () => done({ ...start, mods, sanctified: sanctified || start.sanctified }, [{ text: sanctified ? say("Values rerolled, item Sanctified.") : blessed ? say("Implicit values rerolled.") : say("Values rerolled.") }], {
+        next: () => done({ ...start, mods, sanctified: sanctified || start.sanctified }, [{ text: sanctified ? say("Values rerolled, item Sanctified.") : blessed ? say("Implicit values rerolled.") : say("Values rerolled.") }, ...kept], {
           notes: [...new Set([...state.notes, note, ...(more ? [more] : [])])],
         }),
       };
     }
     case "vaal": {
-      const enchants = (outcome.enchants ?? []).flatMap((f) => f.tiers.map((t) => t.text));
+      const corrupted = { ...start, corrupted: true };
+      const entered = [...new Set([...state.notes, say("A result of the Vaal Orb was entered by you: LazyPoe2's data doesn't confirm that it exists.")])];
+      const { emptySockets } = state.assumptions;
+      const results: { text: string; mod?: boolean; then: () => CraftStage }[] = [];
+      // Some Soul Cores say so on the item itself.
+      if (!start.runes.some((line) => /Corrupting will always result in change/i.test(line)))
+        results.push({ text: say("Corrupted, with no other change"), then: () => done(corrupted, [{ text: say("Corrupted, with no other change") }]) });
+      for (const text of (outcome.enchants ?? []).flatMap((f) => f.tiers.map((t) => t.text)))
+        results.push({ text, mod: true, then: () => done({ ...corrupted, enchants: [...start.enchants, text] }, [{ text: say("Corrupted, enchantment added: {mod}"), mod: text.split("\n").join(" / ") }]) });
+      if (takesSockets(ctx.itemClass) && start.augmentSockets !== undefined) {
+        const augmentSockets = start.augmentSockets + 1;
+        results.push({
+          text: say("Entered by you: one more Augment Socket"),
+          then: () => done({ ...corrupted, augmentSockets }, [{ text: say("Corrupted, one more Augment Socket (entered by you).") }, { text: say("Augment Sockets: {n}"), vars: { n: augmentSockets } }], {
+            notes: entered,
+            assumptions: { ...state.assumptions, ...(emptySockets !== undefined ? { emptySockets: emptySockets + 1 } : {}) },
+          }),
+        });
+      }
+      const changeable = start.mods.flatMap((m, index) => (isAffix(m) && !m.qualifier?.includes("Fractured") && !isUnrevealed(m) ? [{ index }] : []));
+      if (changeable.length && (start.rarity === "Magic" || start.rarity === "Rare"))
+        results.push({
+          text: say("Entered by you: modifiers were replaced by others"),
+          then: () => markStage(changeable, { title: say("Click each modifier the Vaal Orb replaced"), mark: say("Replaced"), removes: true, multiple: true }, (indexes) => {
+            const enter = (item: ParsedItem, n: number, log: CraftLog[]): CraftStage =>
+              n > indexes.length
+                ? done({ ...item, corrupted: true }, log, { notes: entered })
+                : addRandom(item, 0, say("New modifier {n} of {total}: which one is it?"), (after, tier) => enter(after, n + 1, [...log, added(tier)]), { vars: { n, total: indexes.length }, weighted: false });
+            return enter(without(start, indexes), 1, [{ text: say("Corrupted, modifiers replaced (entered by you).") }, ...indexes.map((i) => removed(start, i))]);
+          }),
+        });
       return {
         type: "text",
-        title: say("What did the Vaal Orb do? Its other results aren't in LazyPoe2's data."),
-        options: [{ text: say("Corrupted, with no other change") }, ...enchants.map((text) => ({ text, mod: true }))],
-        next: (i) =>
-          i === 0
-            ? done({ ...start, corrupted: true }, [{ text: say("Corrupted, with no other change") }])
-            : done({ ...start, corrupted: true, enchants: [...start.enchants, enchants[i - 1]] }, [{ text: say("Corrupted, enchantment added: {mod}"), mod: enchants[i - 1].split("\n").join(" / ") }]),
+        title: say("What did the Vaal Orb do? LazyPoe2's data only has its enchantments: the other results are yours to enter, and the list may be incomplete."),
+        options: results,
+        next: (i) => results[i]!.then(),
       };
     }
     case "whetstone":
@@ -265,13 +313,21 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
     case "bauble":
       return qualityStage((start.quality ?? 0) + 1, 20);
     case "desecrate": {
-      if (ctx.currency.omens?.includes("Omen of Putrefaction")) return blocked(say("Omen of Putrefaction: how many Unrevealed modifiers it leaves isn't known, so the simulated item can't continue from it."));
+      if (activeOmens(method, ctx).includes("Omen of Putrefaction")) return blocked(say("Omen of Putrefaction: how many Unrevealed modifiers it leaves isn't known, so the simulated item can't continue from it."));
       const REVEALED = say("Which modifier did you pick at the Well of Souls?");
-      const hidden = start.mods.findIndex(isDesecrated);
-      if (hidden >= 0) {
-        const item = without(start, [hidden]);
-        // Revealing uses no bone.
-        return familyStage(REVEALED, outcome.prefixes, outcome.suffixes, (family, tier) => done(withFamily(item, family, tier, "Desecrated"), [{ text: say("Revealed: {mod}"), mod: added(tier).mod }], { count: 0 }), { weighted: false });
+      if (outcome.hidden) {
+        // Revealing uses no bone, and the result takes the hidden modifier's place.
+        const revealOne = (index: number) => {
+          const item = without(start, [index]);
+          const side = hiddenSide(start.mods[index]);
+          return inPlace(
+            familyStage(REVEALED, side === "prefix" ? outcome.prefixes : null, side === "suffix" ? outcome.suffixes : null, (family, tier) =>
+              done(withFamily(item, family, tier, "Desecrated"), [{ text: say("Revealed: {mod}"), mod: added(tier).mod }], { count: 0 }), { weighted: false }),
+            [index],
+          );
+        };
+        if (outcome.hidden.length === 1) return revealOne(outcome.hidden[0]);
+        return markStage(outcome.hidden.map((index) => ({ index })), { title: say("Click the hidden modifier to reveal"), mark: say("To be revealed"), removes: false }, ([index]) => revealOne(index));
       }
       const reveal = (item: ParsedItem, o: CurrencyOutcome, log: CraftLog[]) =>
         familyStage(REVEALED, o.prefixes, o.suffixes, (family, tier) => done(withFamily(item, family, tier, "Desecrated"), [...log, { text: say("Desecrated: {mod}"), mod: added(tier).mod }]), { weighted: false });
@@ -280,7 +336,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
         const next = again(item);
         const after = next.possible && applyCurrency(item, next.possible, "desecrate", grade, next.currency);
         return !after || after.error ? blocked(after?.error ?? UNKNOWN_RESULT) : reveal(item, after, [removed(start, index)]);
-      });
+      }, { random: !outcome.pickUnknown });
     }
     case "reforge": {
       if (grade === "upgrading") return startUpgrading();
@@ -316,8 +372,10 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
         const quality = Math.min(max, Math.max(min, Math.round(value)));
         const log: CraftLog[] = [{ text: say("Quality: {from}% → {to}%"), vars: { from: start.quality ?? 0, to: quality } }];
         if (corrupted && mayCorrupt) log.push({ text: say("The item became Corrupted.") });
-        return done({ ...start, quality, qualityType: type ?? start.qualityType, corrupted: start.corrupted || (!!mayCorrupt && corrupted) }, log, {
-          notes: [...new Set([...state.notes, say("Modifier values aren't recalculated for the new quality.")])],
+        // Values an earlier step left behind aren't a base to start from.
+        const recalculated = type || state.notes.includes(NOT_RECALCULATED) ? undefined : atQuality(start, quality);
+        return done({ ...(recalculated ?? start), quality, qualityType: type ?? start.qualityType, corrupted: start.corrupted || (!!mayCorrupt && corrupted) }, log, {
+          notes: [...new Set([...state.notes, recalculated ? RECALCULATED : NOT_RECALCULATED])],
         });
       },
     };
@@ -351,7 +409,8 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
   function startGuaranteed(essence: Extract<CraftMethod["engine"], { by: "guaranteed" }>["essence"]): CraftStage {
     if (!outcome!.essences) return blocked(outcome!.info ?? UNKNOWN_RESULT);
     const targets = essence.targets.filter((x) => x.classes.includes(ctx.itemClass ?? "") && (!x.bases || x.bases.includes(ctx.possible?.baseName ?? "")));
-    const qualifier = ["Fractured", "Crafted"].filter((word) => new RegExp(`guaranteed.*\\b${word}\\b`, "s").test(essence.effect)).join(" ") || undefined;
+    // Every guaranteed modifier is a Crafted one, though few item texts say so (GGG's 0.5.0 notes for Alloys, Maxroll's 1.0 guide for Essences).
+    const qualifier = /guaranteed.*\bFractured\b/s.test(essence.effect) ? "Fractured Crafted" : "Crafted";
     const magic = start.rarity === "Magic";
     /** The item with the guaranteed modifier, or why it doesn't fit. */
     const give = (item: ParsedItem, target: (typeof targets)[number], log: CraftLog[], gone?: AffixKind): CraftStage => {
@@ -365,9 +424,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
       const mod: SimulatedMod = { kind: target.kind ?? "other", qualifier, tags: [], lines: target.text.split("\n"), family: target.type ?? undefined, change: ADDED_MOD };
       const stopped = !target.kind
         ? say("Whether this modifier is a prefix or a suffix isn't in LazyPoe2's data, so the next steps can't be simulated.")
-        : /Modifiers? allowed/.test(target.text)
-          ? say("This modifier changes how many modifiers the item can have, which isn't simulated: the chain stops here.")
-          : undefined;
+        : undefined;
       const notes = target.type ? state.notes : [...new Set([...state.notes, say("The family of a guaranteed modifier isn't known: the next lists may still offer a similar one.")])];
       return done({ ...item, mods: [...item.mods, mod] }, [...log, { text: say("Added: {mod}"), mod: textOf(mod), side: target.kind ?? "unknown" }], { stopped, notes });
     };
@@ -412,9 +469,76 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
     };
   }
 
+  /** The user says which socketed augment goes: the copy shows effects, not the augments behind them. */
+  function replaceAugment(fresh: string[]): CraftStage {
+    const socketed = socketedEffects(start, ctx.itemClass);
+    const shown = (lines: number[]) => lines.map((i) => start.runes[i]!).join("\n");
+    const FIXED = say("Its own text says it can't be replaced.");
+    const swap = (gone: number[], kept?: boolean): CraftStage => {
+      const runes = start.runes.flatMap((line, i) => [...(i === gone[0] ? fresh : []), ...(kept || !gone.includes(i) ? [line] : [])]);
+      const item = { ...start, runes };
+      return done(item, [{ text: say("Replaced: {mod}"), mod: gone.map((i) => start.runes[i]).join(" / ") }, { text: say("Socketed: {mod}"), mod: fresh.join(" / ") }], {
+        notes: [...new Set([
+          ...state.notes,
+          ...(kept ? [say("A socketed effect given by several augments lost one of them: its new value isn't known, the old one is still shown.")] : []),
+          ...(craftedCount(item) > craftedLimit(item) ? [say("The rune that allowed one more Crafted modifier is gone. What the game does with the extra modifier isn't established: it is kept here.")] : []),
+        ])],
+      });
+    };
+    // One socket, one augment: every effect is its own.
+    if (start.augmentSockets === 1) return socketed.some((x) => x.fixed) ? blocked(FIXED) : { type: "confirm", log: [{ text: say("Replaced: {mod}"), mod: start.runes.join(" / ") }], next: () => swap(start.runes.map((_, i) => i)) };
+    const shared = (gone: number[]): CraftStage => ({
+      type: "text",
+      title: say("Does another socketed augment give this effect too?"),
+      options: [{ text: say("No: the effect goes away") }, { text: say("Yes: part of it stays, its value isn't known") }],
+      next: (i) => swap(gone, i === 1),
+    });
+    const more = (gone: number[]): CraftStage => {
+      const rest = socketed.filter((x) => !x.exact && !x.fixed && !gone.includes(x.lines[0]!));
+      if (!rest.length) return shared(gone);
+      return {
+        type: "text",
+        title: say("Did the same augment give another effect?"),
+        options: [{ text: say("No other effect") }, ...rest.map((x) => ({ text: shown(x.lines), mod: true }))],
+        next: (i) => (i === 0 ? shared(gone) : more([...gone, ...rest[i - 1]!.lines].sort((a, b) => a - b))),
+      };
+    };
+    return {
+      type: "text",
+      title: say("Which socketed augment goes? Its effect:"),
+      options: socketed.map((x) => ({ text: shown(x.lines), mod: true, blocked: x.fixed ? FIXED : undefined })),
+      next: (i) => (socketed[i]!.fixed ? blocked(FIXED) : socketed[i]!.exact ? swap(socketed[i]!.lines) : more(socketed[i]!.lines)),
+    };
+  }
+
+  /** The user marks the resistance that changed and picks its new tier: which one the game calls equivalent isn't known. */
+  function resistanceFlux(target: string): CraftStage {
+    if (ctx.unsure) return blocked(ctx.unsure);
+    const type = `${target}Resistance`;
+    const families = modFamilies(start, data);
+    const already = families.some((f) => f && familiesClash(f, type, data));
+    const open = families.flatMap((f, index) =>
+      f && f !== type && /^(?:Fire|Cold|Lightning)Resistance$/.test(f) && !start.mods[index]!.qualifier?.includes("Fractured")
+        ? [{ index, blocked: already ? say("The item already has a modifier of the resistance this Flux gives. What it does then isn't established.") : undefined }]
+        : []);
+    if (!open.length) return blocked(say("No resistance modifier this Flux can transform was recognised on the item."));
+    return markStage(open, { title: say("Click the resistance the Flux transformed"), mark: say("To be transformed"), removes: true, random: true }, ([index]) => {
+      const mod = start.mods[index!]!;
+      const item = without(start, [index!]);
+      const family = [...(again(item).possible?.suffixes ?? []), ...(again(item).possible?.prefixes ?? [])].find((f) => f.type === type && f.kind === mod.kind);
+      // Every tier: whether the item level limits a Flux isn't known either.
+      return familyStage(say("Which modifier is it now? The tier the game counts as equivalent isn't established: choose the one you got."), family?.kind === "prefix" ? [{ ...family, tiers: family.allTiers }] : null, family?.kind === "suffix" ? [{ ...family, tiers: family.allTiers }] : null, (f, tier) =>
+        done(withFamily(item, f, tier, mod.qualifier), [{ text: say("Transformed: {mod}"), mod: `${textOf(mod)} → ${tier.text}` }], {
+          notes: [...new Set([...state.notes, say("The result of a resistance Flux is the tier you chose: LazyPoe2 doesn't know which one the game counts as equivalent.")])],
+        }), { weighted: false });
+    });
+  }
+
   function startUtility(): CraftStage {
     const p = status.preview;
     if (!p) return blocked(UNKNOWN_RESULT);
+    const flux = RESISTANCE_FLUXES[method.name];
+    if (flux) return resistanceFlux(flux);
     const { assumptions } = state;
     const isAugment = utilityData.augments.some((a) => a.name === method.name);
     if (p.eligible !== true) return blocked(isAugment || method.name === "Artificer's Orb" || (method.engine.by === "runeforging" && p.outputBase) ? ASSUMPTIONS : UNKNOWN_RESULT);
@@ -425,7 +549,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
     if (p.qualityType) {
       const cap = maximumQuality(start);
       if (cap === undefined) return blocked(say("The maximum quality isn't known for this copy."));
-      return qualityStage(p.replacesQuality ? 1 : Math.min(cap, (start.quality ?? 0) + 1), cap, p.qualityType);
+      return qualityStage(p.replacesQuality || p.unknownQualityType ? 1 : Math.min(cap, (start.quality ?? 0) + 1), cap, p.qualityType);
     }
     if (p.nextSockets !== undefined)
       return confirm(() =>
@@ -441,7 +565,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
       return confirm(() =>
         start.gem
           ? done({ ...start, gem: { ...start.gem, level: skills[0].level } }, log)
-          : done({ ...start, grantedSkillLevels: skills, grantedSkills: skills.map((s) => `Grants Skill: Level ${s.level} ${s.name}`) }, log),
+          : done({ ...start, grantedSkillLevels: skills, grantedSkills: (start.grantedSkills ?? []).map((line) => { const to = skills.find((s) => s.name === grantedSkill(line)?.name); return to ? withSkillLevel(line, to.level) : line; }) }, log),
       );
     }
     if (p.consumedEmptySocket)
@@ -450,6 +574,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
           assumptions: { ...assumptions, emptySockets: assumptions.emptySockets! - 1 },
         }),
       );
+    if (p.replacesAugment) return replaceAugment(p.effect.split("\n"));
     if (p.outputBase) {
       const recipe = anvilRecipes().find((r) => r.output === p.outputBase && r.input === (ctx.baseName ?? start.baseType) && (r.oreInput || start.rarity !== "Unique" || r.inputUnique === start.name));
       const baseType = start.rarity === "Magic" && ctx.baseName ? start.baseType.replace(ctx.baseName, p.outputBase) : p.outputBase;

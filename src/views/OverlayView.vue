@@ -2,6 +2,9 @@
 <script setup lang="ts">
 import AppIcon from "../components/AppIcon.vue";
 import { OverlayLifetime } from "../overlay-lifetime";
+import { OverlayKeyboard } from "../overlay-keyboard";
+import { WindowDrag } from "../window-drag";
+import { rememberItem } from "../item/item-work";
 import { computed, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
@@ -17,8 +20,10 @@ import MapCheckView from "../components/MapCheckView.vue";
 import { isMapItem } from "../item/map-check";
 import { profileRules, saveProfileRules } from "../profiles";
 import type { MapCheck } from "../settings";
-import { inList, matchNames, matchScreen, noteAnchor, unpricedRewards, type ScreenLine } from "../item/screen-read";
-import { hasModPool, screenFamilies, screenItem } from "../item/screen-families";
+import { inList, matchNames, noteAnchor, unpricedRewards, type ScreenLine } from "../item/screen-read";
+import { inTooltip, wellNotes } from "../item/screen-base";
+import { hasModPool, readTiers, screenItem } from "../item/screen-families";
+import { screenMessage } from "../screen-message";
 import MarketView from "../components/MarketView.vue";
 import { exchangeUrl, marketName } from "../item/market";
 import type { ParsedItem } from "../item/parser";
@@ -51,10 +56,10 @@ const RESIZE_EDGES: ResizeDirection[] = [
 const item = ref<ParsedItem | null>(null);
 /**
  * The last item copied that can get modifiers (kept when a later copy fails, or is currency
- * such as an omen): the screen read gives its tiers.
+ * such as an omen): the screen read uses it when the item on screen can't be read.
  */
 const lastItem = ref<ParsedItem | null>(null);
-/** The item a screen read gives the tiers of: the one shown if it can get modifiers, else the last. */
+/** The item checked a screen read may be about: the one shown if it can get modifiers, else the last. */
 const tierItem = computed(() => screenItem(item.value, lastItem.value, modData));
 /** The copied text of the item shown (saved as "my gear" on request). */
 const itemText = ref("");
@@ -198,22 +203,33 @@ let autoResizeUntil = 0;
 const markAutoResize = () => (autoResizeUntil = performance.now() + 600);
 /** Where the app last put the overlay, to tell whether the user's resize moved it. */
 let placedAt: { x: number; y: number } | null = null;
-async function fitWindow(contentWidth: number, contentHeight: number, ticket = lifetime.ticket(), ocrSession?: number) {
+/** refit: only the content changed; inPlace: the window stays where it is. stays: moving the mouse away doesn't close it. */
+interface How { refit?: boolean; inPlace?: boolean }
+/** Being opened, and not placed yet: a change of content that overtakes the opening opens it in its stead. */
+let opening = false;
+async function fitWindow(contentWidth: number, contentHeight: number, how: How, ticket = lifetime.ticket(), ocrSession?: number) {
   if (!lifetime.current(ticket)) return;
   markAutoResize();
-  await invoke("show_overlay", { contentWidth, contentHeight, ocrSession });
+  const asked = opening ? {} : how;
+  opening = false;
+  await invoke("show_overlay", { contentWidth, contentHeight, ocrSession, how: { ...asked, stays: advancedView.value } });
   const pos = await getCurrentWindow().outerPosition();
   placedAt = { x: pos.x, y: pos.y };
 }
 
-/** keepColumns: a refit while the user works in the overlay keeps its width, so what they click stays under the cursor. */
-async function show(keepColumns = false, ocrSession?: number) {
+/**
+ * keepColumns: a refit while the user works in the overlay keeps its width, so what they click stays under the cursor.
+ * how.refit: only for an overlay already on screen (one closed meanwhile isn't opened again).
+ */
+async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   const ticket = lifetime.open();
   if (!lifetime.current(ticket)) return;
   shown.value = true;
+  if (!how.refit) opening = true;
   if (pinned.value) {
+    opening = false;
     // Pinned: keep the user's position, size and layout (the backend ignores the size).
-    await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight, ocrSession });
+    await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight, ocrSession, how: { ...how, stays: advancedView.value } });
     return;
   }
   detached.value = false;
@@ -230,7 +246,7 @@ async function show(keepColumns = false, ocrSession?: number) {
     await nextTick();
     height = measure();
   }
-  await fitWindow(contentWidth() * zoom.value, Math.min(height, maxHeight), ticket, ocrSession);
+  await fitWindow(contentWidth() * zoom.value, Math.min(height, maxHeight), how, ticket, ocrSession);
 }
 
 /** Advanced Crafting and Advanced Trading: two columns side by side, when the screen has the room for it. */
@@ -264,33 +280,30 @@ function onResize() {
 
 // Dragging the overlay (from anywhere except its buttons). Done by hand so the
 // "move" cursor only shows while the mouse button is down.
-let dragStart = { x: 0, y: 0, left: 0, top: 0 };
-let dragMoved = false;
+const drag = new WindowDrag();
 async function onPointerDown(e: PointerEvent) {
   // Controls keep their own drag (sliders, number boxes, checkboxes…): only the rest moves the window.
   if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, select, textarea, label, a, .rule-click")) return;
   panel.value?.setPointerCapture(e.pointerId);
   dragging.value = true;
-  dragMoved = false;
-  const pos = await getCurrentWindow().outerPosition();
-  dragStart = { x: e.screenX, y: e.screenY, left: pos.x, top: pos.y };
+  const at = { x: e.screenX, y: e.screenY };
+  drag.press(at);
+  drag.placed(at, await getCurrentWindow().outerPosition());
 }
 let moveFrame = 0;
 function onPointerMove(e: PointerEvent) {
-  if (!dragging.value) return;
-  dragMoved = true;
-  const ratio = window.devicePixelRatio;
-  const x = Math.round(dragStart.left + (e.screenX - dragStart.x) * ratio);
-  const y = Math.round(dragStart.top + (e.screenY - dragStart.y) * ratio);
+  const to = dragging.value && drag.move({ x: e.screenX, y: e.screenY }, window.devicePixelRatio);
+  if (!to) return;
   cancelAnimationFrame(moveFrame);
-  moveFrame = requestAnimationFrame(() => getCurrentWindow().setPosition(new PhysicalPosition(x, y)));
+  moveFrame = requestAnimationFrame(() => getCurrentWindow().setPosition(new PhysicalPosition(to.x, to.y)));
 }
 function onPointerUp(e: PointerEvent) {
   if (!dragging.value) return;
   dragging.value = false;
+  drag.release();
   panel.value?.releasePointerCapture(e.pointerId);
   // Remember where the user put it, once the last move has been applied.
-  if (dragMoved) requestAnimationFrame(() => setTimeout(() => invoke("remember_overlay_position"), 50));
+  if (drag.moved) requestAnimationFrame(() => setTimeout(() => invoke("remember_overlay_position"), 50));
 }
 
 function startResize(direction: ResizeDirection) {
@@ -299,7 +312,10 @@ function startResize(direction: ResizeDirection) {
 
 function invalidateWindowWork() {
   lifetime.close();
-  shown.value = false;
+  shown.value = opening = false;
+  keyboard.closed();
+  // What was typed counts (its change event), and the next click in the box takes the keyboard again.
+  (document.activeElement as HTMLElement | null)?.blur?.();
   window.clearTimeout(saveTimer);
 }
 const hide = () => { invalidateWindowWork(); return invoke("hide_overlay"); };
@@ -341,9 +357,9 @@ function naturalHeight(): number {
  */
 async function onLayout() {
   if (!shown.value || (!item.value && !advancedView.value)) return;
-  if (!detached.value) return show(true);
+  if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
-  await invoke("fit_overlay_height", { contentHeight: naturalHeight() });
+  await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: advancedView.value });
 }
 
 /** A tooltip taller than the window: grow it (down to the game's height), then back. */
@@ -355,44 +371,35 @@ async function onTooltipSpace(event: Event) {
   if (!lifetime.current(ticket)) return;
   const height = Math.min(Math.max(measure(), wanted), maxHeight);
   if (Math.abs(height - window.innerHeight) < 2) return;
-  await fitWindow(window.innerWidth, height, ticket);
+  await fitWindow(window.innerWidth, height, { refit: true }, ticket);
 }
-/**
- * Typing in the overlay (a value in the price check, a tier…): it never takes the keyboard (the
- * game keeps it), except while a box to type in has the focus. Then the game gets it back.
- */
+/** See OverlayKeyboard. A list keeps the keyboard after a box: giving it back would close the list. */
 const TYPED = "input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea";
-let typing = false;
+const LIST = "select";
+const isA = (el: EventTarget | null, kind: string) => !!(el as Element | null)?.matches?.(kind);
+const keyboard = new OverlayKeyboard({
+  send: (on) => { invoke("overlay_keyboard", { on }).catch(() => {}); },
+  inFront: () => document.hasFocus(),
+  inBox: () => isA(document.activeElement, `${TYPED}, ${LIST}`),
+});
 let unlistenReopen: (() => void) | undefined;
-/** Our own giving back of the keyboard makes the window lose the focus: not a click in the game. */
-let releasedAt = 0;
 /** A click in a box to type in: the window isn't active yet, so this comes before any focus. */
 function onPointerDownType(e: PointerEvent) {
-  if (typing || !(e.target as Element | null)?.closest?.(TYPED)) return;
-  typing = true;
-  invoke("overlay_keyboard", { on: true }).catch(() => {});
+  if ((e.target as Element | null)?.closest?.(TYPED)) keyboard.take();
 }
 function onFocusIn(e: FocusEvent) {
-  if (typing || !(e.target as Element | null)?.matches?.(TYPED)) return;
-  typing = true;
-  invoke("overlay_keyboard", { on: true }).catch(() => {});
+  if (isA(e.target, TYPED)) keyboard.take();
 }
-function onFocusOut(e: FocusEvent) {
-  if (!typing || (e.relatedTarget as Element | null)?.matches?.(TYPED)) return;
-  typing = false;
-  releasedAt = performance.now();
-  invoke("overlay_keyboard", { on: false }).catch(() => {});
+const onFocusOut = (e: FocusEvent) => keyboard.leave(isA(e.relatedTarget, `${TYPED}, ${LIST}`));
+/** Chosen in a list after typing: nothing is typed any more. */
+function onListChange(e: Event) {
+  if (keyboard.typing && isA(e.target, LIST)) (e.target as HTMLElement).blur();
 }
-// Clicking back into the game closes the overlay, unless it is pinned.
-const onBlur = () => {
-  if (typing) {
-    // Focus taken by the game while typing (a click in it): the overlay goes back to not taking it.
-    typing = false;
-    invoke("overlay_keyboard", { on: false }).catch(() => {});
-  }
-  if (performance.now() - releasedAt < 500) return;
-  if (!pinned.value) hide();
-};
+const onBlur = () => keyboard.settle();
+/** A box can go from the page with the focus in it (a name picked, a rename done), without a word. */
+const boxes = new MutationObserver(() => {
+  if (keyboard.typing && !isA(document.activeElement, `${TYPED}, ${LIST}`)) keyboard.settle();
+});
 
 async function togglePin() {
   pinned.value = !pinned.value;
@@ -432,6 +439,8 @@ onMounted(async () => {
   listen("reopen-overlay", () => (item.value || advancedView.value) && show(true)).then((u) => (unlistenReopen = u));
   window.addEventListener("pointerdown", onPointerDownType, true);
   window.addEventListener("focusout", onFocusOut);
+  window.addEventListener("change", onListChange);
+  if (panel.value) boxes.observe(panel.value, { childList: true, subtree: true });
   window.addEventListener("resize", onResize);
   window.addEventListener("tooltip-space", onTooltipSpace);
   settings.value = await getSettings();
@@ -486,6 +495,7 @@ onMounted(async () => {
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
+        if (item.value) rememberItem(item.value, payload.text);
         if (item.value && hasModPool(item.value, modData)) lastItem.value = item.value;
         itemText.value = payload.text;
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
@@ -504,6 +514,9 @@ onMounted(async () => {
         // Advanced Crafting on it if that is the shortcut pressed.
         if (payload.trade === "craft" && !craftView.value) await toggleCraft();
         if (payload.trade === "advanced" && !tradingView.value) await openTrading(null);
+        return;
+      } else if (advancedView.value && shown.value && !payload.trade) {
+        // Another shortcut over nothing, Advanced Trading or Crafting open without an item: kept too.
         return;
       } else if (payload.trade === "advanced" || payload.trade === "craft") {
         // No item under the cursor: an empty search or the saved crafts, not an error.
@@ -534,6 +547,8 @@ onUnmounted(() => {
   unlistenReopen?.();
   window.removeEventListener("pointerdown", onPointerDownType, true);
   window.removeEventListener("focusout", onFocusOut);
+  window.removeEventListener("change", onListChange);
+  boxes.disconnect();
   window.removeEventListener("resize", onResize);
   window.removeEventListener("tooltip-space", onTooltipSpace);
 });
@@ -599,24 +614,35 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
 
 /**
  * Modifiers read on screen (the Well of Souls' options): "T2/5" beside each, over the game, for
- * the last item checked or the base named on screen. False when none was recognised.
+ * the item on screen, named above them. "T?" and what to do when the item isn't known and the
+ * tier depends on it. False when no modifier was recognised.
  */
 async function showTierLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
   // The item's tooltip may be on screen too: only the lines under its "Well of Souls" note.
-  const note = lines.find((l) => /well of souls to reveal|puits des [âa]mes pour r[ée]v[ée]ler|靈魂之井.{0,24}揭示|揭示.{0,24}靈魂之井|灵魂之井/i.test(l.text));
-  const found = matchScreen(lines, screenFamilies(tierItem.value, lines, modData), modData.zh).filter((m) => m.rank && (!note || m.y > note.y));
+  const notes = wellNotes(lines);
+  const top = Math.min(...notes.map((n) => n.y));
+  const { target, matches } = readTiers(tierItem.value, lines, modData);
+  const found = matches.filter((m) => (m.rank || m.unsure) && (!notes.length || (m.y > top && !notes.some((n) => inTooltip(m, n)))));
   if (!found.length) return false;
-  const tierCount = (m: (typeof found)[number]) => m.family.allTiers.length || m.family.tiers.length;
+  const ranks = found.flatMap((m) => m.rank ?? []);
   const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = found.map((m) => ({
     x: m.x + m.width,
     y: m.y,
     height: m.height,
-    text: `T${m.rank}/${tierCount(m)}${m.roll !== undefined ? ` · ${Math.round(m.roll * 100)}%` : ""}${m.family.abyssal ? " ◆" : ""}`,
-    muted: false,
-    best: found.length > 1 && m.rank === Math.min(...found.map((x) => x.rank!)),
+    text: m.rank ? `T${m.rank}${m.of ? `/${m.of}` : ""}${m.roll !== undefined ? ` · ${Math.round(m.roll * 100)}%` : ""}${m.family.abyssal ? " ◆" : ""}` : "T?",
+    muted: !m.rank,
+    best: ranks.length > 1 && m.rank === Math.min(...ranks),
   }));
   const first = noteAnchor(found)!;
-  labels.push({ x: first.x, y: Math.round(first.y - first.height * 1.4), height: first.height, text: t("Experimental OCR: a line may be missed or misread"), muted: true });
+  const above = (text: string, y: number, muted: boolean) => labels.push({ x: first.x, y: Math.round(y), height: first.height, text, muted });
+  const message = screenMessage(target, found, settings.value);
+  let y = first.y - first.height * 1.4;
+  // What to do comes alone: nothing else to read above the options.
+  if (message?.kind !== "unknown") {
+    above(t("Experimental OCR: a line may be missed or misread"), y, true);
+    y -= Math.max(first.height * 1.2, 26 * (window.devicePixelRatio || 1));
+  }
+  if (message) above(message.text, y, false);
   try {
     await invoke("show_labels", { session, labels, names: found.map((m) => m.text) });
     return true;
@@ -779,6 +805,7 @@ async function searchTrade() {
       :lines="screenRead.lines"
       :error="screenRead.error"
       :item="tierItem"
+      :settings="settings"
       @back="closeScreenRead"
       @layout="onLayout"
     />

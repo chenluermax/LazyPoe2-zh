@@ -4,6 +4,7 @@
 // values of the previous build are kept, so the rest of the mod data still updates.
 
 import { statKey } from "./build-spanish-data.mjs";
+import { GGG_USER_AGENT } from "./user-agent.mjs";
 
 const TRADE_API = "https://www.pathofexile.com/api/trade2/data/";
 const TIMEOUT_MS = 30_000;
@@ -13,7 +14,7 @@ const MINIMUM = { exchange: 200, icons: 100, tradeBases: 500, trade: 500, tradeR
 
 async function fetchResult(name, fetch) {
   const res = await fetch(TRADE_API + name, {
-    headers: { "User-Agent": "LazyPoe2/0.1 (data build script)" },
+    headers: { "User-Agent": GGG_USER_AGENT },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -79,7 +80,7 @@ function parseBases(groups) {
   return [...bases].sort();
 }
 
-// For "Search on the trade site": stat key (see statKey) -> the official trade API's stat ids.
+// For "Search on the trade site": stat key (see statKey) -> the official trade site's stat ids.
 // A "(Local)" stat (a weapon's or armour's own damage/defence) has its own id. Ids are stored
 // without their "explicit.stat_" / "implicit.stat_" prefix.
 function parseStats(groups) {

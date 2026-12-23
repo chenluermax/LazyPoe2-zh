@@ -110,12 +110,14 @@ pub fn summary(app: &AppHandle) -> String {
             .collect();
             format!("Alternate shortcuts: {}", if set.is_empty() { "none".into() } else { set.join(", ") })
         },
+        // Not whether a login is saved, nor the login.
+        format!("Travel to a seller's hideout (at the user's own risk, opt-in): {}", if crate::trade_session::on(app) { "ON" } else { "off" }),
         format!(
-            "Chat commands (against GGG's rules, opt-in): {}{}",
+            "Chat commands (opt-in): {}{}",
             if s.chat_commands { "ON" } else { "off" },
             if s.chat_commands { format!(", /hideout = {}", shortcut_code(&shortcuts.hideout)) } else { String::new() }
         ),
-        format!("Send /played button (against GGG's rules, opt-in): {}", if s.played_command { "ON" } else { "off" }),
+        format!("Send /played button (opt-in): {}", if s.played_command { "ON" } else { "off" }),
         format!("Language: {}", s.language),
     ]
     .join("\n")

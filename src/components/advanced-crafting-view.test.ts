@@ -1,9 +1,10 @@
 // @vitest-environment view
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { type Component } from "vue";
+import { nextTick, type Component } from "vue";
 import AdvancedCrafting from "./AdvancedCrafting.vue";
 import { click, createViewApp, ViewNode } from "./view-nodes";
 import { craftMethods, CRAFT_FAMILIES } from "../item/craft-catalogue";
+import { rememberItem } from "../item/item-work";
 import { parseItem } from "../item/parser";
 import { modData } from "../mod-data";
 import currency from "../item/fixtures/currency-divine.txt?raw";
@@ -191,4 +192,65 @@ it("instils an amulet: by effect, by emotions, replaced, then undone", async () 
   expect(extras()).toEqual([["Allocates Something New", false]]);
   expect(problems).toEqual([]);
   close();
+});
+
+it("Artificer's Orb starts with the usual socket limit, which can be changed even when it refuses the orb", async () => {
+  const { root, problems, close } = open(rareGloves.replace(/^Sockets:.*$/m, "Sockets: S "));
+  for (let i = 0; i < CRAFT_FAMILIES.length; i++) await click(root.all("button", "family")[i]!);
+  await click(root.all("button", "method").find((b) => b.all("span", "text")[0]!.children[0]!.text.trim() === "Artificer's Orb")!);
+  const box = () => root.all("div", "assumptions")[0]!;
+  const limit = () => box().all("input")[0]!;
+  const enter = async (value: string) => { (limit().props.onChange as (e: unknown) => void)({ target: { value } }); await nextTick(); };
+  expect(limit().props.value).toBe(1);
+  expect(box().text).toContain("Filled in with the usual limit");
+  expect(root.all("div", "stage")[0]!.all("button", "apply")).toHaveLength(0);
+  await enter("2");
+  expect([limit().props.value, box().text.includes("Filled in")]).toEqual([2, false]);
+  expect(root.all("div", "stage")[0]!.all("button", "apply")).toHaveLength(1);
+  // Too low: refused, and still there to be changed.
+  await enter("0");
+  expect(limit().props.value).toBe(0);
+  await enter("");
+  expect(limit().props.value).toBe(1);
+  expect(problems).toEqual([]);
+  close();
+});
+
+it("the same item copied again keeps its steps and the one being prepared; another item starts afresh", async () => {
+  const mount = (text: string) => {
+    const item = parseItem(text)!;
+    rememberItem(item, text);
+    const root = new ViewNode("root");
+    const app = createViewApp(AdvancedCrafting as Component, { item });
+    app.mount(root);
+    return { root, close: () => app.unmount() };
+  };
+  const method = (root: ViewNode, name: string) => root.all("button", "method").find((b) => b.all("span", "text")[0]!.children[0]!.text.trim() === name)!;
+  const marked = (root: ViewNode) => root.all("button", "mod-pick").filter((b) => b.props["aria-pressed"] === true).length;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  const first = mount(rareGloves);
+  for (const family of first.root.all("button", "family")) await click(family);
+  await click(method(first.root, "Orb of Annulment"));
+  await click(first.root.all("button", "mod-pick")[1]!);
+  expect(marked(first.root)).toBe(1);
+  first.close();
+
+  const other = mount(magicSword);
+  await settle();
+  expect(other.root.all("h3", "name")).toHaveLength(0);
+  other.close();
+
+  const again = mount(rareGloves);
+  await settle();
+  expect(again.root.all("h3", "name")[0]!.text).toContain("Orb of Annulment");
+  expect(marked(again.root)).toBe(1);
+  await click(again.root.all("button", "apply")[0]!);
+  expect(again.root.all("ol", "steps")[0]!.all("li")).toHaveLength(1);
+  again.close();
+
+  const third = mount(rareGloves);
+  await settle();
+  expect(third.root.all("ol", "steps")[0]!.all("li")).toHaveLength(1);
+  third.close();
 });

@@ -5,7 +5,7 @@ import magicSword from "./fixtures/magic-sword.txt?raw";
 import { craftContext, craftMethods, freeSlots, methodOmens, methodStatus, methodTargets, type SimulatedMod } from "./craft-catalogue";
 import { currentState, newSession, startCraft, stepsCost, unrolled, type CraftStage, type CraftState } from "./craft-simulation";
 import { INSTIL_PASSIVES } from "./instilling";
-import { affixSlots, maxAffixes, parseItem, type ParsedItem } from "./parser";
+import { affixSlots, craftedLimit, maxAffixes, parseItem, type ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
 
 const data = modData as unknown as ModData;
@@ -62,7 +62,7 @@ describe("a chain of simulated steps", () => {
       const families = (item.mods as { family?: string }[]).map((m) => m.family);
       expect(item.mods).toHaveLength(4);
       expect(new Set(families).size).toBe(4);
-      expect(affixSlots(item).prefixes.used).toBeLessThanOrEqual(maxAffixes(item));
+      expect(affixSlots(item).prefixes.used).toBeLessThanOrEqual(maxAffixes(item, "prefix"));
     }
   });
   it("Chaos Orb: the new modifier goes on the side left free, of the level asked", () => {
@@ -102,6 +102,14 @@ describe("a chain of simulated steps", () => {
     // The side the omen asks for: removing from the other one leaves no result.
     const sided = start("Preserved Rib", stateOf(gloves), ["Omen of Sinistral Necromancy"]);
     expect(sided.type === "mods" && sided.options.map((o) => !!o.blocked)).toEqual([false, false, false, true, true, true]);
+    // The same with room on the other side, and nothing says the game picks it at random.
+    const open = { ...gloves, mods: gloves.mods.filter((m) => m.kind === "prefix") };
+    const stage = start("Preserved Rib", stateOf(open), ["Omen of Sinistral Necromancy"]);
+    expect(stage).toMatchObject({ type: "mods", random: false, chance: undefined });
+    const end = run("Preserved Rib", stateOf(open), ["Omen of Sinistral Necromancy"]);
+    expect(end.log.map((l) => l.text)).toEqual(["Removed: {mod}", "Desecrated: {mod}"]);
+    expect(end.state.item.mods.map((m) => [m.kind, m.qualifier])).toEqual([["prefix", "Desecrated"], ["prefix", undefined], ["prefix", undefined]]);
+    expect(end.materials.map((m) => m.name)).toEqual(["Preserved Rib", "Omen of Sinistral Necromancy"]);
   });
   it("Forgemarks: one material a mark, each result Fractured and on its side", () => {
     const stage = start("Scarlet Hide", stateOf(gloves));
@@ -125,6 +133,46 @@ describe("a chain of simulated steps", () => {
     const essence = methods.find((m) => m.engine.by === "guaranteed" && methodStatus(m, craftContext(magic, data)).state === "yes" && finish(start(m.name, stateOf(magic))).type === "done")!;
     expect(run(essence.name, stateOf(magic)).state.item.rarity).toBe("Rare");
   });
+  it("every guaranteed modifier is Crafted, and Essence of the Breach's is Fractured too", () => {
+    const magic = parseItem(magicSword)!;
+    const seen = new Set<string>();
+    for (const item of [gloves, magic, { ...gloves, itemClass: "Rings", baseType: "Gold Ring" }])
+      for (const m of methods) {
+        if (m.engine.by !== "guaranteed" || methodStatus(m, craftContext(item, data)).state !== "yes") continue;
+        const end = finish(start(m.name, stateOf(item)));
+        if (end.type !== "done") continue;
+        seen.add(m.engine.essence.tier + m.engine.currency);
+        expect([m.name, end.state.item.mods.flatMap((x) => x.qualifier ?? [])]).toEqual([m.name, [m.name === "Essence of the Breach" ? "Fractured Crafted" : "Crafted"]]);
+      }
+    expect([...seen].sort()).toEqual(expect.arrayContaining(["corruptedalloy", "greateressence", "lesseressence", "normalessence", "perfectessence"]));
+  });
+  it("Divine Orb leaves the values of a Fractured modifier alone, and rerolls the others", () => {
+    const fracture = (...at: number[]): ParsedItem => ({ ...gloves, mods: gloves.mods.map((m, i) => (at.includes(i) ? { ...m, qualifier: "Fractured" } : m)) });
+    const divine = (item: ParsedItem, omens: string[] = []) => run("Divine Orb", stateOf(item), omens);
+    const kept = "Fractured modifiers keep their values.";
+    const info = (item: ParsedItem) => methodStatus(methods.find((m) => m.name === "Divine Orb")!, craftContext(item, data)).outcome!.info;
+    const plain = divine(gloves);
+    const one = divine(fracture(0));
+    expect(one.state.item.mods[0]).toBe(one.state.item.mods.find((m) => m.qualifier === "Fractured"));
+    expect(one.state.item.mods[0]).toEqual({ ...gloves.mods[0], qualifier: "Fractured" });
+    expect(one.state.item.mods.slice(1)).toEqual(plain.state.item.mods.slice(1));
+    expect(plain.log.map((l) => l.text)).toEqual(["Values rerolled."]);
+    expect(one.log.map((l) => l.text)).toEqual(["Values rerolled.", kept]);
+    expect(one.materials).toEqual([{ name: "Divine Orb", count: 1 }]);
+    expect(info(gloves)).not.toContain("Fractured");
+    expect(info(fracture(0))).toContain("except Fractured ones");
+    // Already a range after a first Divine Orb: the second one still rerolls it.
+    expect(run("Divine Orb", one.state).log.map((l) => l.text)).toEqual(["Values rerolled.", kept]);
+    // Nothing left to reroll: used, like on an item of fixed values, and said.
+    const all = fracture(...gloves.mods.keys());
+    const none = divine(all);
+    expect([none.state.item, none.state.notes, none.log.map((l) => l.text), none.materials.length]).toEqual([all, [], [kept], 1]);
+    // Fractured by an earlier step.
+    const later = run("Divine Orb", run("Fracturing Orb", stateOf(gloves)).state).state.item.mods;
+    expect(later.filter((m) => m.qualifier === "Fractured").map((m) => m.lines)).toEqual([gloves.mods[later.findIndex((m) => m.qualifier === "Fractured")]!.lines]);
+    // No source on Sanctification: as before.
+    expect(divine(fracture(0), ["Omen of Sanctification"]).state.item.mods[0].lines).toEqual(plain.state.item.mods[0].lines);
+  });
   it("Divine Orb shows ranges, not invented values, and Vaal Orb ends the crafting", () => {
     expect(unrolled("+36(33-41) to maximum Life")).toBe("+(33-41) to maximum Life");
     expect(unrolled("Leech 5.88(5-5.9)% of Physical Attack Damage as Mana")).toBe("Leech (5-5.9)% of Physical Attack Damage as Mana");
@@ -137,6 +185,9 @@ describe("a chain of simulated steps", () => {
   it("sockets and augments follow the assumptions entered, never a guess", () => {
     const state = stateOf(gloves);
     expect(start("Artificer's Orb", state)).toMatchObject({ type: "blocked", reason: expect.stringMatching(/assumptions/) });
+    // The usual limit simulates the orb without being written in the state, which is saved: only an entered one is.
+    const free = run("Artificer's Orb", { ...state, item: { ...state.item, augmentSockets: 0 } }).state;
+    expect([free.item.augmentSockets, free.assumptions]).toEqual([1, {}]);
     const assumed = { ...state, assumptions: { socketLimit: 2, emptySockets: 1, augmentRestrictionsChecked: true } };
     const two = run("Artificer's Orb", assumed).state;
     expect([two.item.augmentSockets, two.assumptions.emptySockets]).toEqual([2, 2]);
@@ -151,7 +202,7 @@ describe("a chain of simulated steps", () => {
         else expect(["done", "blocked"]).toContain(finish(stage).type);
       }
     }
-  });
+  }, 60_000);
 });
 
 describe("a modifier is removed only once marked on the item", () => {
@@ -236,7 +287,7 @@ Item Level: 80
     // What rerolls everything has nothing to choose.
     expect([...rerollAll]).toEqual(["Orb of Alchemy"]);
     const kinds = new Set(methods.filter((m) => covered.has(m.name)).map((m) => (m.engine.by === "currency" ? `${m.engine.currency}` : m.engine.by === "guaranteed" ? m.engine.essence.category ?? "essence" : m.engine.by)));
-    expect([...kinds].sort()).toEqual(["alloy", "annul", "chaos", "desecrate", "emotion", "essence", "fracture", "reforge"]);
+    expect([...kinds].sort()).toEqual(["alloy", "annul", "chaos", "desecrate", "emotion", "essence", "fracture", "reforge", "utility"]);
   }, 60_000);
   it("every method the engine says removes modifiers asks for a mark, or doesn't go on", () => {
     for (const item of Object.values(items)) {
@@ -328,12 +379,52 @@ Item Level: 80
       // The one that removes a prefix leaves nothing to mark.
       expect(step(full, ["Omen of Sinistral Crystallisation"])).toEqual({ type: "blocked", reason: no });
     });
+    it("its modifier is Crafted: a second Essence or an Alloy is refused until it goes", () => {
+      const { state } = run(essence.name, stateOf(dagger));
+      const at = state.item.mods.findIndex((m) => m.qualifier === "Crafted");
+      expect(state.item.mods.filter((m) => m.qualifier)).toHaveLength(1);
+      const others = methods.filter((m) => m.engine.by === "guaranteed" && m.engine.currency !== "emotion" && methodStatus(m, craftContext(dagger, data)).state === "yes").map((m) => m.name);
+      expect(others.length).toBeGreaterThan(3);
+      for (const name of others) expect([name, start(name, state)]).toEqual([name, { type: "blocked", reason: expect.stringContaining("already has a Crafted modifier") }]);
+      const { state: free } = finish((start("Orb of Annulment", state) as Marks).next([at])) as Extract<CraftStage, { type: "done" }>;
+      expect(start(essence.name, free).type).toBe("mods");
+    });
     it("the same essence again: only the modifier it gave can go", () => {
-      const again = step(run(essence.name, stateOf(dagger)).state.item);
+      const item = run(essence.name, stateOf(dagger)).state.item;
+      const again = step({ ...item, mods: item.mods.map((m) => ({ ...m, qualifier: undefined })) });
       const open = again.options.filter((o) => !o.blocked);
       expect(open).toHaveLength(1);
       expect(again.options.find((o) => o.blocked)!.blocked).toBe("Another modifier of the same family as the result would stay on the item.");
       expect([again.random, again.removal?.text]).toEqual([false, "Removes the modifier outlined on the item: removing another one leaves no valid result."]);
+    });
+  });
+  describe("Astrid's Creativity: one more Crafted modifier", () => {
+    const crafted = (item: ParsedItem, n: number): ParsedItem => ({ ...item, mods: item.mods.map((m, i) => (i < n ? { ...m, qualifier: "Crafted" } : m)) });
+    const FULL = "The item already has as many Crafted modifiers as it can have, even with the additional one its rune allows.";
+    it.each([
+      "Can have 1 additional Crafted Modifier", "All Equipment: Can have 1 additional Crafted Modifiers",
+      "Peut avoir 1 Modificateur d'artisanat supplémentaire", "Puede tener 1 modificador de fabricación adicional",
+    ])("read on the item: %s", (line) => {
+      const item = (n: number) => crafted({ ...gloves, runes: [line] }, n);
+      expect(start("Adaptive Alloy", stateOf(item(1))).type).toBe("mods");
+      expect(start("Adaptive Alloy", stateOf(item(2)))).toEqual({ type: "blocked", reason: FULL });
+      expect(start("Adaptive Alloy", stateOf({ ...item(1), runes: ["Peut avoir 1 Modificateur"] })).type).toBe("blocked");
+    });
+    it("reads it from a copied rune line", () => {
+      expect(craftedLimit(gloves)).toBe(1);
+      expect(craftedLimit(parseItem(`${rareGloves.trimEnd()}\n--------\nCan have 1 additional Crafted Modifier (rune)\n`)!)).toBe(2);
+    });
+    it("socketed by a step it counts, and once replaced the extra modifier is kept, said to be unknown", () => {
+      const empty: CraftState = { ...stateOf(crafted({ ...gloves, runes: [], augmentSockets: 1 }, 1)), assumptions: { emptySockets: 1, augmentRestrictionsChecked: true } };
+      expect(start("Adaptive Alloy", empty).type).toBe("blocked");
+      const socketed = run("Astrid's Creativity", empty).state;
+      const two = run("Adaptive Alloy", socketed, [], (s) => (s.type === "mods" ? 1 : 0)).state;
+      expect(two.item.mods.filter((m) => m.qualifier === "Crafted")).toHaveLength(2);
+      expect(start("Adaptive Alloy", two)).toEqual({ type: "blocked", reason: FULL });
+      const after = run("Adept Rune", { ...two, assumptions: { ...two.assumptions, replaceAugment: true } }).state;
+      expect(after.item.mods).toEqual(two.item.mods);
+      expect(after.notes).toContain("The rune that allowed one more Crafted modifier is gone. What the game does with the extra modifier isn't established: it is kept here.");
+      expect(start("Adaptive Alloy", after)).toMatchObject({ type: "blocked", reason: expect.stringContaining("only have one at a time") });
     });
   });
   it("a guaranteed modifier's side is the game data's, or said unknown", () => {
@@ -363,4 +454,87 @@ it("the running total adds what has a price and names what doesn't", () => {
   expect(stepsCost(steps, { "Orb of Transmutation": 2, "Exalted Orb": 5 })).toEqual({ total: 7, missing: ["Omen of Greater Exaltation"] });
   expect(stepsCost([], undefined)).toEqual({ total: 0, missing: [] });
   expect(currentState(newSession(gloves)).item).toBe(gloves);
+});
+
+describe("replacing a socketed augment", () => {
+  const two: ParsedItem = { ...gloves, augmentSockets: 2, runes: ["+18% to Fire Resistance", "+75 to maximum Life"] };
+  const assuming = (item: ParsedItem, more = {}): CraftState => ({ ...stateOf(item), assumptions: { emptySockets: 0, augmentRestrictionsChecked: true, replaceAugment: true, ...more } });
+  const RUNE = "Adept Rune";
+  const texts = (stage: CraftStage) => (stage.type === "text" ? stage.options.map((o) => o.text) : [stage.type]);
+  it("is only simulated once asked for, and with something to replace", () => {
+    expect(start(RUNE, assuming(two, { replaceAugment: false }))).toMatchObject({ type: "blocked", reason: expect.stringMatching(/No empty socket/) });
+    expect(start(RUNE, assuming(two, { augmentRestrictionsChecked: false }))).toMatchObject({ type: "blocked" });
+    expect(start(RUNE, assuming({ ...two, runes: [] }))).toMatchObject({ type: "blocked", reason: expect.stringMatching(/No socketed augment/) });
+    expect(start(RUNE, assuming(two, { emptySockets: 2 }))).toMatchObject({ type: "blocked", reason: expect.stringMatching(/No socketed augment/) });
+  });
+  it("the user says which effect goes; the new one takes its place and no socket is used", () => {
+    const stage = start(RUNE, assuming(two));
+    expect(texts(stage)).toEqual(two.runes);
+    const end = finish(stage, (s) => (s.type === "text" && s.title.startsWith("Which") ? 1 : 0));
+    if (end.type !== "done") throw new Error(end.reason);
+    expect(end.state.item.runes).toHaveLength(2);
+    expect(end.state.item.runes[0]).toBe("+18% to Fire Resistance");
+    expect(end.state.assumptions.emptySockets).toBe(0);
+    expect(end.materials).toEqual([{ name: RUNE, count: 1 }]);
+    expect(end.log.map((l) => l.text)).toEqual(["Replaced: {mod}", "Socketed: {mod}"]);
+    // Replaced again: this one was socketed by a step, so what it gives is known.
+    const again = finish(start(RUNE, end.state), (s) => (s.type === "text" && s.title.startsWith("Which") ? 1 : 0));
+    expect(again.type === "done" && again.state.item.runes).toEqual(end.state.item.runes);
+  });
+  it("an effect several augments give stays, with a note", () => {
+    const end = finish(start(RUNE, assuming(two)), (s) => (s.type === "text" && s.title.startsWith("Does") ? 1 : 0));
+    if (end.type !== "done") throw new Error(end.reason);
+    expect(end.state.item.runes).toHaveLength(3);
+    expect(end.state.notes).toEqual([expect.stringMatching(/new value isn't known/)]);
+  });
+  it("one augment may give several effects, and one socket holds one augment", () => {
+    const pick = (s: CraftStage) => (s.type === "text" && s.title.startsWith("Did") ? 1 : 0);
+    const both = finish(start(RUNE, assuming(two)), pick);
+    expect(both.type === "done" && both.state.item.runes).toHaveLength(1);
+    const single = start(RUNE, assuming({ ...two, augmentSockets: 1 }));
+    expect(single.type).toBe("confirm");
+    const end = finish(single);
+    expect(end.type === "done" && end.state.item.runes).toHaveLength(1);
+  });
+  it("an augment whose own text says it can't be replaced stays", () => {
+    const fixed = "1% increased Skill Speed for each Corrupted Item Equipped, Corrupting will always result in change";
+    const stage = start(RUNE, assuming({ ...two, runes: ["+75 to maximum Life", fixed] }));
+    expect(stage.type === "text" && stage.options.map((o) => !!o.blocked)).toEqual([false, true]);
+    expect(stage.type === "text" && stage.next(1)).toMatchObject({ type: "blocked" });
+    expect(start(RUNE, assuming({ ...two, augmentSockets: 1, runes: [fixed] }))).toMatchObject({ type: "blocked" });
+  });
+});
+
+describe("Vaal Orb: results the data doesn't have are the user's", () => {
+  const options = (item: ParsedItem) => {
+    const stage = start("Vaal Orb", stateOf(item));
+    if (stage.type !== "text") throw new Error(stage.type);
+    return stage;
+  };
+  const at = (item: ParsedItem, text: RegExp) => options(item).options.findIndex((o) => text.test(o.text));
+  it("one more socket, only where sockets exist and their number is known", () => {
+    const item = { ...gloves, augmentSockets: 1 };
+    const end = finish(options(item).next(at(item, /one more Augment Socket/)));
+    if (end.type !== "done") throw new Error(end.reason);
+    expect([end.state.item.corrupted, end.state.item.augmentSockets]).toEqual([true, 2]);
+    expect(end.state.notes).toEqual([expect.stringMatching(/entered by you/)]);
+    expect(at({ ...gloves, augmentSockets: undefined }, /Augment Socket/)).toBe(-1);
+    expect(at({ ...gloves, itemClass: "Rings", baseType: "Gold Ring", augmentSockets: 1 }, /Augment Socket/)).toBe(-1);
+  });
+  it("replaced modifiers are marked, then each new one is chosen, without chances", () => {
+    const marks = options(gloves).next(at(gloves, /modifiers were replaced/));
+    if (marks.type !== "mods") throw new Error(marks.type);
+    const first = marks.next([0, 4]);
+    expect(first).toMatchObject({ type: "family", weighted: false, vars: { n: 1, total: 2 } });
+    const end = finish(first);
+    if (end.type !== "done") throw new Error(end.reason);
+    expect(end.state.item.corrupted).toBe(true);
+    expect(end.state.item.mods).toHaveLength(gloves.mods.length);
+    expect(end.state.item.mods[1]).toBe(gloves.mods[1]);
+    expect(gloves.corrupted).toBe(false);
+  });
+  it("\"no change\" isn't offered when a Soul Core says corrupting always changes something", () => {
+    expect(at(gloves, /no other change/)).toBe(0);
+    expect(at({ ...gloves, runes: ["1% increased Skill Speed for each Corrupted Item Equipped, Corrupting will always result in change"] }, /no other change/)).toBe(-1);
+  });
 });

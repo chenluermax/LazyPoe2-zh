@@ -15,10 +15,166 @@ export interface ReleaseNotes {
   kind: "features" | "fixes";
   title: Text;
   intro?: Text;
-  sections: { heading?: Text; items: Text[] }[];
+  /** `discord`: a button to the Discord server under the list. */
+  sections: { heading?: Text; items: Text[]; discord?: boolean }[];
 }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
+{
+  "version": "0.3.38",
+  "kind": "features",
+  "title": {
+    "en": "Wealth in 4K, to test",
+    "fr": "Richesse en 4K, à tester",
+    "es": "Riqueza en 4K, para probar"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Wealth: Refresh now works in 4K, 16:9 or ultrawide, and in any game window from 1080 to 2880 px high. Before, only 1080 and 1440 were accepted. Nothing changes at 1080 and 1440.",
+          "fr": "Richesse : Actualiser marche maintenant en 4K, 16:9 ou ultralarge, et dans toute fenêtre de jeu de 1080 à 2880 px de haut. Avant, seuls 1080 et 1440 étaient acceptés. Rien ne change en 1080 et en 1440.",
+          "es": "Riqueza: Actualizar funciona ahora en 4K, 16:9 o ultrapanorámico, y en cualquier ventana del juego de 1080 a 2880 px de alto. Antes solo se admitían 1080 y 1440. Nada cambia en 1080 y 1440."
+        }
+      ]
+    },
+    {
+      "heading": {
+        "en": "To test, with your feedback on Discord",
+        "fr": "À tester, avec vos retours sur Discord",
+        "es": "Para probar, con sus comentarios en Discord"
+      },
+      "items": [
+        {
+          "en": "Reading at these new sizes is still being tested: compare the counts with the game.",
+          "fr": "La lecture à ces nouvelles tailles est encore en test : comparez les quantités avec le jeu.",
+          "es": "La lectura a estos nuevos tamaños sigue en pruebas: compare las cantidades con el juego."
+        },
+        {
+          "en": "If a count is wrong, report it on Discord with two screenshots: the full game screen with the Currency tab open (PNG, not resized or cropped), and LazyPoe2's result showing the error. Also give your screen resolution and whether HDR is on. Hide the names, not the numbers.",
+          "fr": "Si une quantité est fausse, signalez-la sur Discord avec deux captures : l'écran du jeu en entier avec l'onglet de devises ouvert (PNG, ni redimensionné ni recadré), et le résultat de LazyPoe2 qui montre l'erreur. Donnez aussi la résolution de votre écran et dites si le HDR est activé. Cachez les noms, pas les nombres.",
+          "es": "Si una cantidad es errónea, comuníquelo en Discord con dos capturas: la pantalla completa del juego con la pestaña de objetos monetarios abierta (PNG, sin redimensionar ni recortar) y el resultado de LazyPoe2 que muestra el error. Indique también la resolución de su pantalla y si el HDR está activado. Oculte los nombres, no los números."
+        },
+        {
+          "en": "Unreadable counters are left out of the total, so it can be too low. “Unreadable” (“Unknown” in the list) is not a wrong count. At these new sizes, empty slots are shown as unreadable too.",
+          "fr": "Les compteurs illisibles ne sont pas dans le total, qui peut donc être trop bas. « Illisible » (« Inconnu » dans la liste) n'est pas une quantité fausse. À ces nouvelles tailles, les emplacements vides sont aussi affichés comme illisibles.",
+          "es": "Los contadores ilegibles no entran en el total, que por eso puede ser demasiado bajo. «Ilegible» («Desconocida» en la lista) no es una cantidad errónea. A estos nuevos tamaños, los huecos vacíos también aparecen como ilegibles."
+        },
+        {
+          "en": "You take the screenshots: LazyPoe2 sends and saves none.",
+          "fr": "C'est vous qui faites les captures : LazyPoe2 n'en envoie et n'en enregistre aucune.",
+          "es": "Las capturas las hace usted: LazyPoe2 no envía ni guarda ninguna."
+        }
+      ],
+      "discord": true
+    }
+  ]
+},
+{
+  "version": "0.3.37",
+  "kind": "fixes",
+  "title": {
+    "en": "Right tiers at the Well of Souls, windows that stay open",
+    "fr": "Les bons tiers au Puits des âmes, des fenêtres qui restent ouvertes",
+    "es": "Los grados correctos en el Pozo de las almas y ventanas que no se cierran"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "At the Well of Souls, the tiers shown on screen are now those of the item you are revealing. They could be those of another kind of item: evasion boots showed the tiers of a shield.",
+          "fr": "Au Puits des âmes, les tiers affichés à l'écran sont maintenant ceux de l'objet que vous révélez. Ils pouvaient être ceux d'un autre type d'objet : des bottes d'évasion affichaient les tiers d'un bouclier.",
+          "es": "En el Pozo de las almas, los grados que se muestran en pantalla son ahora los del objeto que usted revela. Podían ser los de otro tipo de objeto: unas botas de evasión mostraban los grados de un escudo."
+        },
+        {
+          "en": "The item is named above the tiers. If LazyPoe2 doesn't recognise it, it no longer shows a doubtful tier: a message says what to do, with your own shortcuts.",
+          "fr": "L'objet est nommé au-dessus des tiers. Si LazyPoe2 ne le reconnaît pas, il n'affiche plus de tier douteux : un message dit quoi faire, avec vos propres raccourcis.",
+          "es": "El objeto aparece nombrado encima de los grados. Si LazyPoe2 no lo reconoce, ya no muestra un grado dudoso: un mensaje dice qué hacer, con sus propios atajos."
+        },
+        {
+          "en": "Items copied from a French or Spanish game: the tiers of a modifier are now those of the item's own base.",
+          "fr": "Objets copiés depuis un jeu en français ou en espagnol : les tiers d'un modificateur sont maintenant ceux de la base de l'objet.",
+          "es": "Objetos copiados desde un juego en francés o en español: los grados de un modificador son ahora los de la base del objeto."
+        },
+        {
+          "en": "Advanced Trading and Advanced Crafting no longer close by themselves when you search, pick something, use a list or move the mouse away. A click in the game, Alt-Tab, the close shortcut and the × still close them. The price check and the mod check are protected too, except that the mod check still closes when you move the mouse away.",
+          "fr": "L'Échange avancé et l'Artisanat avancé ne se ferment plus tout seuls quand vous cherchez, choisissez un élément, utilisez une liste ou éloignez la souris. Un clic dans le jeu, Alt-Tab, le raccourci de fermeture et la croix × les ferment toujours. La recherche de prix et l'analyse des mods sont protégées aussi, mais l'analyse des mods se ferme toujours quand vous éloignez la souris.",
+          "es": "El Comercio avanzado y la Fabricación avanzada ya no se cierran solos cuando busca, elige algo, usa una lista o aleja el ratón. Un clic en el juego, Alt-Tab, el atajo de cierre y la × los siguen cerrando. La consulta de precio y la revisión de mods también están protegidas, pero la revisión de mods se sigue cerrando al alejar el ratón."
+        },
+        {
+          "en": "Copy the same item again, and Advanced Trading and Advanced Crafting show your search, its results and your steps as you left them, until LazyPoe2 restarts.",
+          "fr": "Copiez de nouveau le même objet : l'Échange avancé et l'Artisanat avancé retrouvent votre recherche, ses résultats et vos étapes, jusqu'au redémarrage de LazyPoe2.",
+          "es": "Copie de nuevo el mismo objeto: el Comercio avanzado y la Fabricación avanzada recuperan su búsqueda, sus resultados y sus pasos, hasta que LazyPoe2 se reinicie."
+        }
+      ]
+    }
+  ]
+},
+{
+  "version": "0.3.36",
+  "kind": "features",
+  "title": {
+    "en": "Price searches without hidden filters, and guided crafting",
+    "fr": "Des recherches de prix sans filtre caché, et un artisanat guidé",
+    "es": "Búsquedas de precio sin filtros ocultos y fabricación guiada"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Price searches no longer leave out any item because of its state: Corrupted, Mirrored, Sanctified and Fractured all start on “With or without”, gems included. To filter, choose Yes or No in the lists of the price check or of Advanced Trading, then search again.",
+          "fr": "Les recherches de prix n'écartent plus aucun objet à cause de son état : corrompu, reflété, sanctifié et fracturé partent tous sur « Avec ou sans », gemmes comprises. Pour filtrer, choisissez Oui ou Non dans les listes de la recherche de prix ou de l'Échange avancé, puis relancez la recherche.",
+          "es": "Las búsquedas de precio ya no excluyen ningún objeto por su estado: corrupto, reflejado, santificado y fracturado empiezan todos en «Con o sin», gemas incluidas. Para filtrar, elija Sí o No en las listas de la consulta de precio o del Comercio avanzado y vuelva a buscar."
+        },
+        {
+          "en": "New and experimental: Method 1, in Advanced Crafting. Choose the modifiers you want, and LazyPoe2 tells you the next step, why, its known cost and what to do if it fails. It follows a players' chart: no result is promised, and nothing is done in the game.",
+          "fr": "Nouveau et expérimental : la Méthode 1, dans l'Artisanat avancé. Choisissez les modificateurs voulus, et LazyPoe2 vous dit la prochaine étape, pourquoi, son coût connu et quoi faire si elle échoue. Elle suit un schéma de joueurs : aucun résultat n'est promis, et rien n'est fait dans le jeu.",
+          "es": "Nuevo y experimental: el Método 1, en la Fabricación avanzada. Elija los modificadores que quiere y LazyPoe2 le dice el siguiente paso, por qué, su coste conocido y qué hacer si falla. Sigue un esquema de jugadores: no se promete ningún resultado y no se hace nada en el juego."
+        },
+        {
+          "en": "Travel to a seller's hideout, removed in 0.3.35, is back as an option, off by default. It uses a part of GGG's site that GGG hasn't documented for other apps, and your account can be sanctioned. Read the warning in Options → Price check before turning it on.",
+          "fr": "Le voyage au repaire d'un vendeur, retiré dans la 0.3.35, revient en option, désactivé par défaut. Il utilise une partie du site de GGG que GGG n'a pas documentée pour les autres applications, et votre compte peut être sanctionné. Lisez l'avertissement dans Options → Prix (site d'échange) avant de l'activer.",
+          "es": "El viaje a la guarida de un vendedor, eliminado en la 0.3.35, vuelve como opción, desactivado por defecto. Usa una parte del sitio de GGG que GGG no ha documentado para otras aplicaciones, y su cuenta puede ser sancionada. Lea la advertencia en Opciones → Consulta de precio antes de activarlo."
+        },
+        {
+          "en": "Price check: enchantments, instilled passive skills and sockets have their own rows. They are unticked at first: tick one to search for it.",
+          "fr": "Recherche de prix : les enchantements, les talents passifs instillés et les châsses ont leurs propres lignes. Elles sont décochées au départ : cochez-en une pour la chercher.",
+          "es": "Consulta de precio: los encantamientos, las habilidades pasivas instiladas y los engarces tienen sus propias filas. Empiezan sin marcar: marque una para buscarla."
+        },
+        {
+          "en": "The crafting simulation goes further: Fluxes to the end, a socketed augment replaced by another, more Vaal Orb results, and defences and physical damage recalculated after a quality change.",
+          "fr": "La simulation d'artisanat va plus loin : les Flux jusqu'au bout, une amélioration enchâssée remplacée par une autre, plus de résultats de l'Orbe vaal, et les défenses et dégâts physiques recalculés après un changement de qualité.",
+          "es": "La simulación de fabricación llega más lejos: los Flujos hasta el final, una mejora engarzada reemplazada por otra, más resultados del Orbe vaal, y las defensas y el daño físico recalculados tras un cambio de calidad."
+        },
+        {
+          "en": "Crafting rules corrected: opposite omens can't be active together, an omen that would do nothing is greyed out with the reason, and a step that can't work is refused with the reason. What isn't established is said.",
+          "fr": "Règles d'artisanat corrigées : deux présages opposés ne peuvent plus être actifs ensemble, un présage sans effet est grisé avec la raison, et une étape impossible est refusée avec la raison. Ce qui n'est pas établi est dit.",
+          "es": "Reglas de fabricación corregidas: dos augurios opuestos ya no pueden estar activos a la vez, un augurio sin efecto aparece en gris con el motivo, y un paso imposible se rechaza con el motivo. Lo que no está establecido se indica."
+        },
+        {
+          "en": "Bulk exchange offers are sorted by price in every currency poe.ninja knows. When a poe.ninja category doesn't answer, the other prices still show.",
+          "fr": "Les offres de l'échange en gros sont triées par prix dans toutes les monnaies connues de poe.ninja. Quand une catégorie de poe.ninja ne répond pas, les autres prix s'affichent quand même.",
+          "es": "Las ofertas del intercambio masivo se ordenan por precio en todas las monedas que conoce poe.ninja. Cuando una categoría de poe.ninja no responde, los demás precios se siguen mostrando."
+        },
+        {
+          "en": "Items copied from a French or Spanish game: stack sizes, granted skills and the maximum quality are now read.",
+          "fr": "Objets copiés depuis un jeu en français ou en espagnol : la taille des piles, les compétences accordées et la qualité maximale sont maintenant lues.",
+          "es": "Objetos copiados desde un juego en francés o en español: ahora se leen el tamaño de las pilas, las habilidades otorgadas y la calidad máxima."
+        },
+        {
+          "en": "The options now describe the /hideout and Send /played commands correctly: one press or click sends one command, once. They stay off by default.",
+          "fr": "Les options décrivent maintenant correctement les commandes /hideout et Envoyer /played : un appui ou un clic envoie une commande, une seule fois. Elles restent désactivées par défaut.",
+          "es": "Las opciones describen ahora correctamente los comandos /hideout y Enviar /played: una pulsación o un clic envía un comando, una sola vez. Siguen desactivados por defecto."
+        },
+        {
+          "en": "The main window and Options → About show GGG's notice: “This product isn't affiliated with or endorsed by Grinding Gear Games in any way.”",
+          "fr": "La fenêtre principale et Options → À propos affichent la mention demandée par GGG : ce produit n'est ni affilié à Grinding Gear Games, ni approuvé par eux, de quelque manière que ce soit.",
+          "es": "La ventana principal y Opciones → Acerca de muestran el aviso que pide GGG: este producto no está afiliado a Grinding Gear Games ni respaldado por ellos de ninguna manera."
+        }
+      ]
+    }
+  ]
+},
 {
   "version": "0.3.35",
   "kind": "fixes",
